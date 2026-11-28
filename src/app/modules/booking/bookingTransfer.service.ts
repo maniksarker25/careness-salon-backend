@@ -5,6 +5,7 @@ import Stripe from 'stripe';
 import config from '../../config';
 import AppError from '../../error/appError';
 import { getStripeAccountReadiness } from '../../helper/isAccountReady';
+import { notifyShopEvent } from '../notification/booking.notifications';
 import NotificationService from '../notification/notification.services';
 import {
   ENUM_NOTIFICATION_TYPE,
@@ -79,6 +80,17 @@ const notifyTransferFailure = async (
   let notificationsSent = true;
   for (const receiver of receivers) {
     try {
+      if (receiver !== USER_ROLE.admin) {
+        await notifyShopEvent({
+          type: 'PAYMENT_ATTENTION',
+          shopId: receiver,
+          entity: NOTIFICATION_ENTITY.PAYMENT,
+          bookingId: transfer.bookingId.toString(),
+          dedupeKey: `booking-transfer-failed-${transferId}-${transfer.retryCycle}-${receiver}`,
+          meta: { bookingTransferId: transferId, purpose: transfer.purpose },
+        });
+        continue;
+      }
       await NotificationService.sendNotification({
         receiver,
         title: 'Booking transfer requires attention',

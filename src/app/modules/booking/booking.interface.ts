@@ -13,6 +13,16 @@ interface IProducts {
   price: number;
 }
 
+export interface IPendingRequest {
+  type: 'reschedule' | 'cancel';
+  requestedBy: 'customer' | 'client';
+  requestedStartTime?: Date;
+  requestedEndTime?: Date;
+  createdAt: Date;
+  expiresAt: Date;
+  notificationId?: Types.ObjectId;
+}
+
 export interface IBooking {
   customerId: Types.ObjectId;
   shopId: Types.ObjectId;
@@ -38,4 +48,5 @@ export interface IBooking {
   termsAcceptedAt?: Date;
   termsVersion?: string;
   note: string;
+  pendingRequest?: IPendingRequest | null;
 }

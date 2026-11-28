@@ -97,6 +97,7 @@ const globalErrorHandler: ErrorRequestHandler = (
   // let message = 'Something went wrong';
   let errorMessage = 'Something went wrong';
   let errorDetails = {};
+  let errorCode: string | undefined;
 
   if (err.code === 11000) {
     // message = 'Duplicate Error';
@@ -128,6 +129,7 @@ const globalErrorHandler: ErrorRequestHandler = (
   } else if (err instanceof AppError) {
     statusCode = err.statusCode;
     errorMessage = err.message;
+    errorCode = err.code;
   } else if (err?.name === 'CastError') {
     statusCode = 400;
     // message = 'Invalid ID';
@@ -148,6 +150,7 @@ const globalErrorHandler: ErrorRequestHandler = (
   return res.status(statusCode).json({
     success: false,
     message: errorMessage,
+    ...(errorCode ? { code: errorCode } : {}),
     errorDetails,
     stack: config.NODE_ENV === 'development' ? err?.stack : null,
   });

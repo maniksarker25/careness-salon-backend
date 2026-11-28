@@ -107,3 +107,24 @@ export const formatSalonDisplayTime = (date: Date): string =>
 /** Timestamp "YYYYMMDDHHmmss" of the instant in salon time (file names etc.). */
 export const formatSalonCompactTimestamp = (date: Date = new Date()): string =>
   dayjs(date).tz(SALON_TIMEZONE).format('YYYYMMDDHHmmss');
+
+/** Display date in salon time: "28.11.2026" (de) or "28/11/2026" (en). */
+export const formatSalonDateForLang = (
+  date: Date,
+  lang: 'de' | 'en',
+): string =>
+  dayjs(date)
+    .tz(SALON_TIMEZONE)
+    .format(lang === 'de' ? 'DD.MM.YYYY' : 'DD/MM/YYYY');
+
+/**
+ * UTC instant of the given salon-local "YYYY-MM-DD" date at 00:00, and of the
+ * next day, i.e. the [start, end) range of that salon day.
+ */
+export const salonDayRange = (date: string): { start: Date; end: Date } => ({
+  start: toSalonDateTime(date, '00:00'),
+  end: toSalonDateTime(dayjs.utc(date).add(1, 'day').format('YYYY-MM-DD'), '00:00'),
+});
+
+/** Current "HH:mm" in the salon's timezone. */
+export const nowSalonTime = (): string => formatSalonTime(new Date());

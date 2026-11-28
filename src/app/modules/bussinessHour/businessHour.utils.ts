@@ -129,6 +129,7 @@ export const assertWithinBusinessHours = async (params: {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       `The shop or staff member is closed on ${day}. Please choose a different day.`,
+      'BOOKING_OUTSIDE_BUSINESS_HOURS',
     );
   }
 
@@ -138,6 +139,7 @@ export const assertWithinBusinessHours = async (params: {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       `The selected time is outside working hours (${effective.openTime} - ${effective.closeTime}). Please choose a different time.`,
+      'BOOKING_OUTSIDE_BUSINESS_HOURS',
     );
   }
 };

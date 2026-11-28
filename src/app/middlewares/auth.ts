@@ -13,6 +13,7 @@ import { USER_ROLE } from '../modules/user/user.constant';
 import { TUserRole } from '../modules/user/user.interface';
 import { User } from '../modules/user/user.model';
 import catchAsync from '../utilities/catchasync';
+import { captureClientContext } from '../utilities/clientContext';
 
 // make costume interface
 const getTokenFromHeader = (authorization?: string) => {
@@ -92,6 +93,7 @@ const auth = (...requiredRoles: TUserRole[]) => {
     if (requiredRoles.length && !requiredRoles.includes(role)) {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Your are not authorized 3');
     }
+    await captureClientContext(req, user);
     // add those properties in req
     req.user = decoded as JwtPayload;
     next();

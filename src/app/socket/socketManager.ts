@@ -156,7 +156,16 @@ const initializeSocket = (server: HTTPServer) => {
       markOnline(rooms);
       io.emit('onlineUser', Array.from(onlineUsers));
 
-      if (chat) handleChat(io, socket, chat);
+      if (chat) {
+        handleChat(io, socket, chat);
+      } else {
+        // no customer / shop profile: answer instead of leaving the ack hanging
+        socket.on('send-message', (_data: unknown, callback?: unknown) => {
+          const message = 'Chat is not available for this account';
+          socket.emit('socket-error', { code: 403, message, type: 'auth' });
+          if (typeof callback === 'function') callback({ success: false, message });
+        });
+      }
 
       socket.on('disconnect', () => {
         markOffline(rooms);

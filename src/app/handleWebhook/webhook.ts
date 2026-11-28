@@ -12,6 +12,7 @@ import BookingTransfer, {
   BOOKING_TRANSFER_STATUS,
 } from '../modules/booking/bookingTransfer.model';
 import Booking from '../modules/booking/booking.model';
+import { notifyPayment } from '../modules/notification/booking.notifications';
 import NotificationService from '../modules/notification/notification.services';
 import {
   ENUM_NOTIFICATION_TYPE,
@@ -20,6 +21,7 @@ import {
 import { USER_ROLE } from '../modules/user/user.constant';
 import { ENUM_BOOKING_STATUS } from '../utilities/enum';
 import { Types } from 'mongoose';
+import { notifyShopEvent } from '../modules/notification/booking.notifications';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
@@ -40,7 +42,15 @@ const notifyBookingFinancialIssue = async ({
 }) => {
   const booking = await Booking.findById(bookingId).select('shopId');
   if (!booking) return;
-  for (const receiver of [booking.shopId.toString(), USER_ROLE.admin]) {
+  await notifyShopEvent({
+    type: 'PAYMENT_ATTENTION',
+    shopId: booking.shopId.toString(),
+    entity: NOTIFICATION_ENTITY.PAYMENT,
+    bookingId: booking._id.toString(),
+    dedupeKey: `stripe-event-${eventId}-shop`,
+    meta,
+  });
+  for (const receiver of [USER_ROLE.admin]) {
     await NotificationService.sendNotification({
       receiver,
       title,
@@ -310,7 +320,22 @@ const handleWebhook = async (req: Request, res: Response) => {
           `Payment failed for intent ${paymentIntent.id}`,
         );
 
-        // Notify the user about the failure
+        const failedBookingId = paymentIntent.metadata?.bookingId;
+        if (
+          failedBookingId &&
+          paymentIntent.metadata?.paymentPurpose === 'booking'
+        ) {
+          try {
+            await notifyPayment({
+              type: 'PAYMENT_FAILED',
+              bookingId: failedBookingId,
+              amount: paymentIntent.amount / 100,
+              eventKey: paymentIntent.id,
+            });
+          } catch (error) {
+            console.error('Payment failed notification error:', error);
+          }
+        }
         break;
       }
       default:

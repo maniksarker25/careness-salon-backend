@@ -1,3 +1,4 @@
+import { getEmailLang } from '../../utilities/emailLanguage';
 import httpStatus from 'http-status';
 import catchAsync from '../../utilities/catchasync';
 import sendResponse from '../../utilities/sendResponse';
@@ -40,7 +41,7 @@ const refreshToken = catchAsync(async (req, res) => {
 });
 const forgetPassword = catchAsync(async (req, res) => {
   const email = req.body.email;
-  const result = await authServices.forgetPassword(email);
+  const result = await authServices.forgetPassword(email, getEmailLang(req));
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -72,7 +73,10 @@ const verifyResetOtp = catchAsync(async (req, res) => {
 });
 
 const resendResetCode = catchAsync(async (req, res) => {
-  const result = await authServices.resendResetCode(req?.body.email);
+  const result = await authServices.resendResetCode(
+    req?.body.email,
+    getEmailLang(req),
+  );
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,

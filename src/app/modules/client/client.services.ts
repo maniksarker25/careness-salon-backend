@@ -16,6 +16,7 @@ import {
   ENUM_PAYMENT_PURPOSE,
 } from '../../utilities/enum';
 import Booking from '../booking/booking.model';
+import { notifyShopEvent } from '../notification/booking.notifications';
 import BusinessHour from '../bussinessHour/businessHour.model';
 import { sortByWeekday } from '../bussinessHour/businessHour.utils';
 import Category from '../category/category.model';
@@ -197,24 +198,20 @@ const updateClientStatus = async (id: string, status: string) => {
       { isActive: isActive },
       { runValidators: true, new: true, session: session },
     );
-    const notificationData = {
-      title: isActive ? 'Activate shop' : 'Deactivate shop',
-      type: ENUM_NOTIFICATION_TYPE.GENERAL,
-      message: isActive
-        ? 'Herzlichen Glückwunsch! Ihr Shop wurde freigegeben. Bitte verbinden Sie Ihr Bankkonto, um Zahlungen zu erhalten.'
-        : 'Ihr Shop wurde von einem Administrator deaktiviert. Bitte wenden Sie sich an den Support.',
-      receiver: result._id,
-    };
     if (!updateUser) {
       throw new AppError(httpStatus.FAILED_DEPENDENCY, 'User not updated');
     }
-    appEventEmitter.emit('shop.status.changed', {
-      ...notificationData,
-      receiver: result._id.toString(),
-      meta: { status },
-    });
     await session.commitTransaction();
     session.endSession();
+    // in-app + push + e-mail in the owner's language (never blocks the status change)
+    notifyShopEvent({
+      type: isActive ? 'SHOP_ACTIVATED' : 'SHOP_DEACTIVATED',
+      shopId: result._id.toString(),
+      shopName: result.shopName,
+      dedupeKey: `shop_status_${result._id}_${status}_${Date.now()}`,
+      email: true,
+      meta: { status },
+    }).catch((error) => console.error('Shop status notification failed:', error));
     return result;
   } catch (error) {
     await session.abortTransaction();
@@ -584,14 +581,13 @@ const notifyAllShopsForAdminFee = async () => {
   }
 
   for (const shop of shops) {
-    appEventEmitter.emit('admin-fee.alert', {
-      title: 'Admin Fee Alert',
-      message: `Hallo ${shop.shopName}, Ihre offenen Gebühren betragen aktuell ${formatEuro(shop.payOnShopChargeDueAmount)}. Bitte begleichen Sie diesen Betrag, um Einschränkungen zu vermeiden.`,
-      receiver: shop.user.toString(),
-      type: ENUM_NOTIFICATION_TYPE.GENERAL,
-      meta: {
-        dueAmount: shop.payOnShopChargeDueAmount,
-      },
+    await notifyShopEvent({
+      type: 'ADMIN_FEE_ALERT',
+      shopId: shop._id.toString(),
+      amount: shop.payOnShopChargeDueAmount,
+      entity: 'ADMIN_FEE',
+      dedupeKey: `admin_fee_alert_${shop._id}_${Date.now()}`,
+      meta: { dueAmount: shop.payOnShopChargeDueAmount },
     });
     console.log(`Notification sent to shop: ${shop.shopName}`);
   }
@@ -602,15 +598,14 @@ const notifySingleShopsForAdminFee = async (shopId: string) => {
   if (!shop) {
     throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
   }
-  const notificationData = {
-    title: 'Admin Fee Alert',
-    message: `Hallo ${shop.shopName}, Ihre offenen Gebühren betragen aktuell ${formatEuro(shop.payOnShopChargeDueAmount)}. Bitte begleichen Sie diesen Betrag, um Einschränkungen zu vermeiden.`,
-    seen: false,
-    receiver: shop.user.toString(),
-    type: ENUM_NOTIFICATION_TYPE.GENERAL,
-  };
-
-  appEventEmitter.emit('admin-fee.alert', notificationData);
+  await notifyShopEvent({
+    type: 'ADMIN_FEE_ALERT',
+    shopId: shop._id.toString(),
+    amount: shop.payOnShopChargeDueAmount,
+    entity: 'ADMIN_FEE',
+    dedupeKey: `admin_fee_alert_${shop._id}_${Date.now()}`,
+    meta: { dueAmount: shop.payOnShopChargeDueAmount },
+  });
   console.log(`Notification sent to shop: ${shop.shopName}`);
 };
 

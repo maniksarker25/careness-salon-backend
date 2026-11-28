@@ -30,6 +30,7 @@ import { uploadRoutes } from '../modules/file-upload/fileUpload.routes';
 import { conversationRoutes } from '../modules/conversation/conversation.routes';
 import { messageRoutes } from '../modules/message/message.routes';
 import { supportRoutes } from '../modules/support/support.routes';
+import { deviceRoutes } from '../modules/device/device.routes';
 
 const router = Router();
 
@@ -157,6 +158,10 @@ const moduleRoutes = [
   {
     path: '/support',
     router: supportRoutes,
+  },
+  {
+    path: '/device',
+    router: deviceRoutes,
   },
 ];
 

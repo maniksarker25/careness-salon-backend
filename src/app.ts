@@ -70,6 +70,18 @@ app.use(
     },
   }),
 );
+app.use(
+  '/static/email',
+  express.static('public/email', {
+    dotfiles: 'deny',
+    index: false,
+    maxAge: '7d',
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    },
+  }),
+);
 // application routers ----------------
 app.use('/', router);
 

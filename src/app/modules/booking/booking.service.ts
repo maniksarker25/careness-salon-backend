@@ -6,6 +6,25 @@
 import httpStatus from 'http-status';
 import cron from 'node-cron';
 import AppError from '../../error/appError';
+import {
+  assertBookingCanBeModified,
+  assertRequestNotExpired,
+  findSlotConflicts,
+  getActiveRequest,
+  noPendingRequestError,
+  pendingRequestExistsError,
+  requestForbiddenError,
+} from './booking.utils';
+import {
+  clearRequestNotification,
+  createChangeRequest,
+  declineChangeRequest,
+  partyRoleOf,
+  withdrawChangeRequest,
+} from './booking.request';
+import { acceptRescheduleCore } from '../booking_reschedule/booking_reschedule.service';
+import { notifyRequestEvent } from '../notification/booking.notifications';
+import { cancelBookingJobs } from '../notification/notification.jobs';
 import calculateTotalServiceTime from '../../helper/calculateTotalServiceTime';
 import BlockHour from '../blockHour/blockHour.model';
 import Discount from '../discount/discount.model';
@@ -66,7 +85,7 @@ const SLOT_TAKEN_MESSAGE =
   'The selected time slot is conflict with other booking. Please choose a different time.';
 
 const slotTakenError = () =>
-  new AppError(httpStatus.CONFLICT, SLOT_TAKEN_MESSAGE);
+  new AppError(httpStatus.CONFLICT, SLOT_TAKEN_MESSAGE, 'BOOKING_SLOT_CONFLICT');
 
 const isDuplicateKeyError = (error: unknown) => {
   const candidate = error as { code?: number; cause?: { code?: number } };
@@ -174,7 +193,7 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
   const { serviceIds, date, startTime, shopId } = payload;
   const shop = await Client.findById(shopId);
   if (!shop) {
-    throw new AppError(httpStatus.BAD_REQUEST, 'Shop not found');
+    throw new AppError(httpStatus.BAD_REQUEST, 'Shop not found', 'SHOP_NOT_FOUND');
   }
 
   const now = new Date();
@@ -235,11 +254,10 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
   });
 
   // Check for conflicting bookings
-  const existingBookings = await Booking.find({
+  const existingBookings = await findSlotConflicts({
     staffId: payload.staffId,
-    startTime: { $lt: endDate },
-    endTime: { $gt: startDate },
-    status: { $in: ACTIVE_BOOKING_STATUSES },
+    startDate,
+    endDate,
   });
 
   const ownExactBooking = existingBookings.find(
@@ -323,7 +341,7 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
   const { serviceIds, date, startTime, shopId } = payload;
   const shop = await Client.findById(shopId);
   if (!shop) {
-    throw new AppError(httpStatus.BAD_REQUEST, 'Shop not found');
+    throw new AppError(httpStatus.BAD_REQUEST, 'Shop not found', 'SHOP_NOT_FOUND');
   }
 
   if (payload.paymentType !== ENUM_PAYMENT_TYPE.ONLINE) {
@@ -402,11 +420,10 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
   });
   console.log('start', startDate, 'end', endDate);
   // Check for conflicting bookings----------------
-  const existingBookings = await Booking.find({
+  const existingBookings = await findSlotConflicts({
     staffId: payload.staffId,
-    startTime: { $lt: endDate },
-    endTime: { $gt: startDate },
-    status: { $in: ACTIVE_BOOKING_STATUSES },
+    startDate,
+    endDate,
   });
   if (existingBookings.length > 0) {
     throw slotTakenError();
@@ -674,7 +691,7 @@ const getSingleBooking = async (id: string) => {
     })
     .populate({ path: 'staffId', select: 'name appointmentColor' });
   if (!result) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   return result;
 };
@@ -699,59 +716,16 @@ const createCancelBookingRequest = async (
     });
   }
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  // Get the current time and booking start time
-  const currentTime = new Date();
-  const startTime = new Date(booking.startTime);
+  assertBookingCanBeModified(booking, 'cancel');
+  if (getActiveRequest(booking)) throw pendingRequestExistsError();
 
-  // Calculate the difference in hours
-  const timeDifferenceInMs = startTime.getTime() - currentTime.getTime();
-  const timeDifferenceInHours = timeDifferenceInMs / (1000 * 60 * 60);
-
-  if (timeDifferenceInHours < 2) {
-    throw new AppError(
-      httpStatus.BAD_REQUEST,
-      'You can only send a cancellation request at least 2 hours before the booking start time.',
-    );
-  }
-  const shop = await Client.findById(booking.shopId).select(
-    'shopName shopImages user',
-  );
-  if (!shop) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
-  }
-
-  const customer = await Customer.findById(booking.customerId).select(
-    'firstName lastName profile_image',
-  );
-
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
-
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop.shopName} requesting to cancel the booking`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } requesting to cancel the booking`;
-  const notificationImage = USER_ROLE.client
-    ? `${shop?.shopImages[0]}`
-    : `${customer?.profile_image}`;
-
-  const notificationData = {
-    title: 'Cancel Request',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    type: ENUM_NOTIFICATION_TYPE.CANCEL_BOOKING,
-    bookingId: booking._id,
-  };
-
-  appEventEmitter.emit('booking.cancel.requested', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
+  // Opens the request and notifies the other side
+  return createChangeRequest({
+    booking,
+    type: 'cancel',
+    requestedBy: userData.role === USER_ROLE.client ? 'client' : 'customer',
   });
 };
 
@@ -808,19 +782,34 @@ const acceptCancelBookingRequest = async (
   }
   const booking = await Booking.findById(notification.bookingId);
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToCancelRequest(userData, notification, booking);
+  assertRequestNotExpired(booking);
+  if (booking.pendingRequest && !getActiveRequest(booking)) {
+    throw noPendingRequestError();
+  }
+  await acceptCancelCore({
+    userData,
+    booking,
+    requestCreatedAt: notification.createdAt || new Date(),
+    notificationId,
+  });
+};
+
+// Cancels the booking (refund / salon transfer as before), clears the request
+// and tells the requester. Shared by the notification based accept and
+// PATCH /booking/:id/pending-request/respond.
+const acceptCancelCore = async (params: {
+  userData: JwtPayload;
+  booking: any;
+  requestCreatedAt: Date;
+  notificationId?: string;
+}) => {
+  const { userData, booking, requestCreatedAt } = params;
   const shop = await Client.findById(booking.shopId).select(
     'shopName shopImages stripAccountId _id user',
   );
-
-  const customer = await Customer.findById(booking.customerId).select(
-    'firstName lastName profile_image _id user',
-  );
-
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
 
   let refundAmountInCents = 0;
   let transferAmountInCents = 0;
@@ -837,9 +826,8 @@ const acceptCancelBookingRequest = async (
     if (userData.role === USER_ROLE.customer) {
       refundAmountInCents = chargedCents;
     } else if (userData.role === USER_ROLE.client) {
-      const currentTime = notification?.createdAt || new Date();
       const startTime = new Date(booking.startTime);
-      const timeDifferenceInMs = startTime.getTime() - currentTime.getTime();
+      const timeDifferenceInMs = startTime.getTime() - requestCreatedAt.getTime();
       const timeDifferenceInHours = timeDifferenceInMs / (1000 * 60 * 60);
       if (timeDifferenceInHours >= 24) {
         refundAmountInCents = chargedCents;
@@ -880,31 +868,19 @@ const acceptCancelBookingRequest = async (
       'Booking status changed while accepting the cancellation request.',
     );
   }
-  await Notification.findByIdAndDelete(notificationId);
-
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop?.shopName || 'Salon'} accept your cancel request`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } accept your cancel request`;
-  const notificationImage =
-    userData.role === USER_ROLE.client
-      ? `${shop?.shopImages?.[0] || ''}`
-      : `${customer?.profile_image || ''}`;
-  const notificationData = {
-    title: 'Cancel Request Accepted',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    bookingId: booking._id,
-    type: ENUM_NOTIFICATION_TYPE.GENERAL,
-  };
-  appEventEmitter.emit('booking.cancel.accepted', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
-  });
+  const request = booking.pendingRequest;
+  await clearRequestNotification(request, params.notificationId);
+  try {
+    await cancelBookingJobs(booking._id);
+    await notifyRequestEvent({
+      type: 'CANCEL_ACCEPTED',
+      bookingId: canceledBooking,
+      actorRole: userData.role === USER_ROLE.client ? 'client' : 'customer',
+      occurrence: new Date(request?.createdAt || requestCreatedAt).getTime(),
+    });
+  } catch (error) {
+    console.error('Post-cancellation follow-up failed:', error);
+  }
 };
 
 const rejectCancelBookingRequest = async (
@@ -918,44 +894,68 @@ const rejectCancelBookingRequest = async (
   const booking = await Booking.findById(notification.bookingId);
 
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToCancelRequest(userData, notification, booking);
-  const shop = await Client.findById(booking.shopId).select(
-    'shopName shopImages user',
-  );
-
-  const customer = await Customer.findById(booking.customerId).select(
-    'firstName lastName profile_image user',
-  );
-
-  await Notification.findByIdAndDelete(notificationId);
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop.shopName} reject your cancel request`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } reject your cancel request`;
-  const notificationImage = USER_ROLE.client
-    ? `${shop?.shopImages[0]}`
-    : `${customer?.profile_image}`;
-  const notificationData = {
-    title: 'Cancel Request Rejected',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    bookingId: booking._id,
-    type: ENUM_NOTIFICATION_TYPE.GENERAL,
-  };
-
-  appEventEmitter.emit('booking.cancel.rejected', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
+  assertRequestNotExpired(booking);
+  await declineChangeRequest({
+    booking,
+    actorRole: userData.role === USER_ROLE.client ? 'client' : 'customer',
+    fallbackNotificationId: notificationId,
+    fallbackType: 'cancel',
   });
 };
+
+// PATCH /booking/:id/pending-request/respond (the party that did NOT make the request)
+const respondToPendingRequest = async (
+  userData: JwtPayload,
+  bookingId: string,
+  action: 'accept' | 'decline',
+  reason?: string,
+) => {
+  const booking: any = await Booking.findById(bookingId);
+  if (!booking) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  const role = partyRoleOf(userData, booking);
+  if (!role) {
+    throw requestForbiddenError('You are not a party of this booking.');
+  }
+  assertRequestNotExpired(booking);
+  const request = getActiveRequest(booking);
+  if (!request) throw noPendingRequestError();
+  if (request.requestedBy === role) {
+    throw requestForbiddenError(
+      'The party that made the request cannot respond to it.',
+    );
+  }
+
+  if (action === 'decline') {
+    await declineChangeRequest({ booking, actorRole: role, reason });
+  } else if (request.type === 'reschedule') {
+    if (!request.requestedStartTime) {
+      throw new AppError(httpStatus.BAD_REQUEST, 'Reschedule time is missing');
+    }
+    await acceptRescheduleCore({
+      accepter: role,
+      booking,
+      newStart: new Date(request.requestedStartTime),
+    });
+  } else {
+    await acceptCancelCore({
+      userData,
+      booking,
+      requestCreatedAt: new Date(request.createdAt),
+    });
+  }
+  return Booking.findById(bookingId);
+};
+
+// DELETE /booking/:id/pending-request (only the requester)
+const withdrawPendingRequest = async (
+  userData: JwtPayload,
+  bookingId: string,
+) => withdrawChangeRequest(userData, bookingId);
 
 const getShopBookings = async (
   shopId: string,
@@ -1233,7 +1233,7 @@ const markNoShow = async (shopId: string, id: string) => {
     endTime: { $lt: currentTime },
   });
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   // const result = await Booking.findByIdAndUpdate(
   //   id,
@@ -1265,7 +1265,7 @@ const markNoShow = async (shopId: string, id: string) => {
 // const getSingleBooking = async (id: string) => {
 //   const booking = await Booking.findById(id).populate('services.serviceId');
 //   if (!booking) {
-//     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+//     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
 //   }
 //   return booking;
 // };
@@ -1291,7 +1291,7 @@ const markAsComplete = async (userData: JwtPayload, bookingId: string) => {
     ...ownerFilter,
   });
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   if (booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE) {
     result = await completeStripeBooking(bookingId);
@@ -1316,7 +1316,7 @@ const completePayOnShopBooking = async (
   });
 
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   const result = await Booking.findOneAndUpdate(
     { _id: bookingId, status: ENUM_BOOKING_STATUS.BOOKED },
@@ -1362,7 +1362,7 @@ const completeStripeBooking = async (bookingId: string) => {
   });
 
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   // Compare current datetime with startTime
   const currentDateTime = new Date();
@@ -1374,7 +1374,7 @@ const completeStripeBooking = async (bookingId: string) => {
   }
   const shop = await Client.findById(booking?.shopId);
   if (!shop) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Shop not found', 'SHOP_NOT_FOUND');
   }
   if (!shop.stripAccountId || !booking.paymentIntentId) {
     throw new AppError(
@@ -1540,6 +1540,8 @@ const BookingService = {
   markNoShow,
   getSingleBooking,
   markAsComplete,
+  respondToPendingRequest,
+  withdrawPendingRequest,
 };
 
 export default BookingService;

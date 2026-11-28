@@ -3,7 +3,10 @@ import auth from '../../middlewares/auth';
 import validateRequest from '../../middlewares/validateRequest';
 import { USER_ROLE } from '../user/user.constant';
 import BookingController from './booking.controller';
-import { changeCancelRequestStatusValidationsSchema } from './booking.validation';
+import {
+  changeCancelRequestStatusValidationsSchema,
+  respondPendingRequestValidationSchema,
+} from './booking.validation';
 
 const router = express.Router();
 
@@ -22,6 +25,17 @@ router.patch(
   auth(USER_ROLE.client, USER_ROLE.customer),
   validateRequest(changeCancelRequestStatusValidationsSchema),
   BookingController.changeCancelBookingRequestStatus,
+);
+router.patch(
+  '/:id/pending-request/respond',
+  auth(USER_ROLE.client, USER_ROLE.customer),
+  validateRequest(respondPendingRequestValidationSchema),
+  BookingController.respondToPendingRequest,
+);
+router.delete(
+  '/:id/pending-request',
+  auth(USER_ROLE.client, USER_ROLE.customer),
+  BookingController.withdrawPendingRequest,
 );
 router.post(
   '/create-cancel-booking-request',

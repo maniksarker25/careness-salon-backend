@@ -9,6 +9,69 @@ import Notification from './notification.model';
 
 import mongoose from 'mongoose';
 import { Device } from '../device/device.model';
+import { User } from '../user/user.model';
+import { mergePreferences } from './notification.dispatcher';
+import Booking from '../booking/booking.model';
+import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
+
+const REQUEST_NOTIFICATION_TYPES = new Set([
+  'BOOKING_RESCHEDULE_REQUESTED',
+  'BOOKING_CANCEL_REQUESTED',
+  'RESCHEDULE_REQUESTED',
+  'CANCEL_REQUESTED',
+  'cancel-booking',
+  'reschedule-booking',
+]);
+
+/**
+ * Adds `actionable` to every notification of the page: true only for
+ * reschedule/cancel request notifications whose booking is still `booked`,
+ * starts in the future and whose request is still open. One Booking query.
+ */
+const withActionable = async (notifications: any[]) => {
+  const items = notifications.map((n) => (n?.toObject ? n.toObject() : n));
+  const isRequest = (n: any) =>
+    REQUEST_NOTIFICATION_TYPES.has(n.type) ||
+    REQUEST_NOTIFICATION_TYPES.has(n.data?.meta?.eventType);
+  const bookingIds = [
+    ...new Set(
+      items
+        .filter((n) => isRequest(n) && n.bookingId)
+        .map((n) => n.bookingId.toString()),
+    ),
+  ];
+  const bookings = bookingIds.length
+    ? await Booking.find({ _id: { $in: bookingIds } })
+        .select('status startTime pendingRequest')
+        .lean()
+    : [];
+  const byId = new Map<string, any>(bookings.map((b: any) => [String(b._id), b]));
+  const now = Date.now();
+  return items.map((n) => {
+    let actionable = false;
+    if (isRequest(n) && n.bookingId) {
+      const b = byId.get(n.bookingId.toString());
+      if (
+        b &&
+        b.status === ENUM_BOOKING_STATUS.BOOKED &&
+        new Date(b.startTime).getTime() > now
+      ) {
+        const req = b.pendingRequest;
+        const open =
+          req && (!req.expiresAt || new Date(req.expiresAt).getTime() > now);
+        const linked =
+          open &&
+          (!req.notificationId ||
+            !n._id ||
+            req.notificationId.toString() === n._id.toString());
+        // new-style requests must still be open on the booking; legacy ones
+        // (no eventType, created before pendingRequest) are answered by deletion
+        actionable = n.data?.meta?.eventType ? Boolean(linked) : !open || Boolean(linked);
+      }
+    }
+    return { ...n, actionable };
+  });
+};
 const getAllNotificationFromDB = async (
   query: Record<string, any>,
   user: JwtPayload,
@@ -28,7 +91,7 @@ const getAllNotificationFromDB = async (
     .paginate()
     .fields();
 
-  const result = await notificationQuery.modelQuery;
+  const result = await withActionable(await notificationQuery.modelQuery);
   const meta = await notificationQuery.countTotal();
 
   const unreadCount = await Notification.countDocuments({
@@ -218,7 +281,47 @@ const deleteSingleNotification = async (
   return result;
 };
 
+const notificationReceiver = (user: JwtPayload) =>
+  user?.role === USER_ROLE.superAdmin || user?.role === USER_ROLE.admin
+    ? USER_ROLE.admin
+    : user?.profileId;
+
+const getUnreadCount = async (user: JwtPayload) => ({
+  count: await Notification.countDocuments({
+    receiver: notificationReceiver(user),
+    isRead: false,
+  }),
+});
+
+const getPreferences = async (user: JwtPayload) => {
+  const account: any = await User.findById(user.id)
+    .select('notificationPreferences')
+    .lean();
+  return mergePreferences(account?.notificationPreferences);
+};
+
+const updatePreferences = async (
+  user: JwtPayload,
+  changes: Record<string, { push?: boolean; email?: boolean }>,
+) => {
+  const set: Record<string, boolean> = {};
+  for (const [category, channels] of Object.entries(changes)) {
+    for (const [channel, value] of Object.entries(channels || {})) {
+      if (typeof value === 'boolean') {
+        set[`notificationPreferences.${category}.${channel}`] = value;
+      }
+    }
+  }
+  if (Object.keys(set).length > 0) {
+    await User.updateOne({ _id: user.id }, { $set: set });
+  }
+  return getPreferences(user);
+};
+
 const NotificationService = {
+  getUnreadCount,
+  getPreferences,
+  updatePreferences,
   getAllNotificationFromDB,
   seeNotification,
   sendNotification,

@@ -1,3 +1,4 @@
+import { getEmailLang } from '../../utilities/emailLanguage';
 import httpStatus from 'http-status';
 import catchAsync from '../../utilities/catchasync';
 import sendResponse from '../../utilities/sendResponse';
@@ -10,6 +11,7 @@ const registerCustomer = catchAsync(async (req, res) => {
     req?.body?.customer,
     req?.body?.platform,
     req?.body?.playerId,
+    getEmailLang(req),
   );
   sendResponse(res, {
     statusCode: httpStatus.CREATED,
@@ -26,6 +28,7 @@ const registerClient = catchAsync(async (req, res) => {
     req?.body?.password,
     req.body.confirmPassword,
     req?.body?.client,
+    getEmailLang(req),
   );
   sendResponse(res, {
     statusCode: httpStatus.CREATED,
@@ -75,7 +78,10 @@ const verifyCode = catchAsync(async (req, res) => {
   });
 });
 const resendVerifyCode = catchAsync(async (req, res) => {
-  const result = await userServices.resendVerifyCode(req?.body?.email);
+  const result = await userServices.resendVerifyCode(
+    req?.body?.email,
+    getEmailLang(req),
+  );
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,

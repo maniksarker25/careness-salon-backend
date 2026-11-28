@@ -167,12 +167,9 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
         return fail(429, 'You are sending messages too fast', 'general');
       }
 
-      const receiverId = String(data?.receiver || '');
-      if (!Types.ObjectId.isValid(receiverId)) {
+      const requestedReceiver = String(data?.receiver || '');
+      if (!Types.ObjectId.isValid(requestedReceiver)) {
         return fail(400, 'A valid receiver is required', 'validation');
-      }
-      if (receiverId === profileId) {
-        return fail(400, 'You cannot message yourself', 'validation');
       }
 
       const text = typeof data?.text === 'string' ? data.text.trim() : '';
@@ -194,16 +191,24 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
       }
 
       // Customers can only chat with shops and shops only with customers
-      const receiverProfile: any =
+      // `receiver` is the profile id; a user account id is accepted as well so a
+      // first message to a not-yet-known conversation is not dropped.
+      const ReceiverModel: any = receiverModel === 'Client' ? Client : Customer;
+      const receiverFields =
         receiverModel === 'Client'
-          ? await Client.findById(receiverId).select(
-              'user firstName lastName shopName shopImages profile_image isDeleted',
-            )
-          : await Customer.findById(receiverId).select(
-              'user firstName lastName profile_image isDeleted',
-            );
+          ? 'user firstName lastName shopName shopImages profile_image isDeleted'
+          : 'user firstName lastName profile_image isDeleted';
+      const receiverProfile: any =
+        (await ReceiverModel.findById(requestedReceiver).select(receiverFields)) ||
+        (await ReceiverModel.findOne({ user: requestedReceiver }).select(
+          receiverFields,
+        ));
       if (!receiverProfile || receiverProfile.isDeleted) {
         return fail(404, 'Receiver not found', 'validation');
+      }
+      const receiverId = receiverProfile._id.toString();
+      if (receiverId === profileId) {
+        return fail(400, 'You cannot message yourself', 'validation');
       }
 
       const participantKey = buildParticipantKey(profileId, receiverId);

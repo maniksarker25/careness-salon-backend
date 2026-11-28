@@ -33,6 +33,15 @@ export const deactivateDevice = async (userId: string, playerId: string) => {
   await Device.findOneAndUpdate({ userId, playerId }, { isActive: false });
 };
 
+/** Deletes the push token of one device (logout). */
+export const removeDevice = async (
+  userId: string | undefined,
+  playerId: string,
+) => {
+  if (!userId || !playerId) return;
+  await Device.deleteMany({ userId, playerId });
+};
+
 cron.schedule('0 2 * * 0', async () => {
   try {
     console.log('Device cleanup cron started');

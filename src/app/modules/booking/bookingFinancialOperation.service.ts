@@ -1,9 +1,11 @@
+import { cancelBookingJobs } from '../notification/notification.jobs';
 import cron from 'node-cron';
 import httpStatus from 'http-status';
 import mongoose from 'mongoose';
 import Stripe from 'stripe';
 import config from '../../config';
 import AppError from '../../error/appError';
+import { notifyShopEvent } from '../notification/booking.notifications';
 import NotificationService from '../notification/notification.services';
 import {
   ENUM_NOTIFICATION_TYPE,
@@ -92,6 +94,17 @@ const notifyOperationFailure = async (
   let success = true;
   for (const receiver of [booking.shopId.toString(), USER_ROLE.admin]) {
     try {
+      if (receiver !== USER_ROLE.admin) {
+        await notifyShopEvent({
+          type: 'PAYMENT_ATTENTION',
+          shopId: receiver,
+          entity: NOTIFICATION_ENTITY.PAYMENT,
+          bookingId: operation.bookingId.toString(),
+          dedupeKey: `booking-refund-failed-${operation._id.toString()}-${receiver}`,
+          meta: { bookingFinancialOperationId: operation._id.toString() },
+        });
+        continue;
+      }
       await NotificationService.sendNotification({
         receiver,
         title: 'Booking payment requires attention',
@@ -156,11 +169,16 @@ export const claimBookingFinancialOperation = async (
       : 'canceled';
   const booking = await Booking.findOneAndUpdate(
     { _id: input.bookingId, status: 'booked' },
-    { $set: { status: targetStatus, slotHeld: false } },
+    { $set: { status: targetStatus, slotHeld: false, pendingRequest: null } },
     { new: true, runValidators: true },
   );
   if (booking && targetStatus === 'canceled') {
     await releasePayOnShopFee(booking);
+  }
+  if (booking && targetStatus === 'canceled') {
+    await cancelBookingJobs(booking._id).catch((error) =>
+      console.error('Failed to cancel booking reminders:', error),
+    );
   }
   if (!booking) {
     const currentBooking = await Booking.findById(input.bookingId).select(
@@ -391,11 +409,16 @@ const processFinancialOperation = async (operationId: string) => {
         : 'canceled';
     const booking = await Booking.findOneAndUpdate(
       { _id: operation.bookingId, status: 'booked' },
-      { $set: { status: targetStatus, slotHeld: false } },
+      { $set: { status: targetStatus, slotHeld: false, pendingRequest: null } },
       { new: true },
     );
     if (booking && targetStatus === 'canceled') {
       await releasePayOnShopFee(booking);
+    }
+    if (booking && targetStatus === 'canceled') {
+      await cancelBookingJobs(booking._id).catch((error) =>
+        console.error('Failed to cancel booking reminders:', error),
+      );
     }
     if (!booking) {
       const currentBooking = await Booking.findById(

@@ -2,23 +2,33 @@
 import httpStatus from 'http-status';
 import { JwtPayload } from 'jsonwebtoken';
 import mongoose from 'mongoose';
-import { appEventEmitter } from '../../events/eventEmitter';
 import AppError from '../../error/appError';
 import { ENUM_NOTIFICATION_TYPE } from '../../utilities/enum';
+import { notifyRequestEvent } from '../notification/booking.notifications';
+import { cancelBookingJobs, scheduleBookingJobs } from '../notification/notification.jobs';
+import {
+  declineChangeRequest,
+  clearRequestNotification,
+  createChangeRequest,
+  partyRoleOf,
+} from '../booking/booking.request';
 import Booking from '../booking/booking.model';
-import Client from '../client/client.model';
-import Customer from '../customer/customer.model';
 import { ENUM_NOTIFICATION_TYPE as NOTIFICATION_EVENT_TYPE } from '../notification/notification.enum';
 import Notification from '../notification/notification.model';
 import { USER_ROLE } from '../user/user.constant';
 import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
-import {
-  formatSalonDate,
-  formatSalonDisplayDate,
-  formatSalonDisplayTime,
-  toSalonDateTime,
-} from '../../utilities/salonTime';
+import { formatSalonDate, toSalonDateTime } from '../../utilities/salonTime';
 import { assertWithinBusinessHours } from '../bussinessHour/businessHour.utils';
+import {
+  assertBookingCanBeModified,
+  assertRequestNotExpired,
+  assertNewSlotAllowed,
+  findSlotConflicts,
+  getActiveRequest,
+  noPendingRequestError,
+  pendingRequestExistsError,
+  requestForbiddenError,
+} from '../booking/booking.utils';
 import { IBookingReschedule } from './booking_reschedule.interface';
 
 const assertUserCanRespondToRescheduleRequest = (
@@ -72,16 +82,16 @@ const createRescheduleRequest = async (
     ...ownerFilter,
   });
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  const shop = await Client.findById(booking.shopId).select(
-    'shopName shopImages user',
-  );
-  const customer = await Customer.findById(booking.customerId);
+  assertBookingCanBeModified(booking, 'reschedule');
+  if (getActiveRequest(booking)) throw pendingRequestExistsError();
+
   const startDate = toSalonDateTime(
     payload.rescheduleDate,
     payload.rescheduleTime,
   );
+  assertNewSlotAllowed(startDate);
 
   const endDate = new Date(startDate);
   endDate.setMinutes(startDate.getMinutes() + booking.totalDuration);
@@ -94,64 +104,29 @@ const createRescheduleRequest = async (
     endDate,
   });
 
-  // Check for conflicting bookings (ignoring this booking itself and
-  // bookings that no longer occupy the slot)
-  const existingBookings = await Booking.find({
-    _id: { $ne: booking._id },
+  // Conflicts with other bookings, including slots held by their open
+  // reschedule requests (this booking itself is ignored)
+  const conflicts = await findSlotConflicts({
     staffId: booking.staffId,
-    status: {
-      $in: [ENUM_BOOKING_STATUS.PENDING, ENUM_BOOKING_STATUS.BOOKED],
-    },
-    startTime: { $lt: endDate },
-    endTime: { $gt: startDate },
+    startDate,
+    endDate,
+    excludeBookingId: booking._id,
   });
-  //check operation
-  if (existingBookings.length > 0) {
+  if (conflicts.length > 0) {
     throw new AppError(
       httpStatus.CONFLICT,
       'The selected time slot is conflict with other booking. Please choose a different time',
+      'BOOKING_SLOT_CONFLICT',
     );
   }
 
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
-
-  // Always shown in salon (Germany) time, never the server's timezone.
-  const formattedDate = formatSalonDisplayDate(startDate); // e.g., "12/02/24"
-  const formattedTime = formatSalonDisplayTime(startDate); // e.g., "5:00 pm"
-
-  // Creating the notification message
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop.shopName} requesting to reschedule the booking on ${formattedDate} at ${formattedTime}.`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } requesting to reschedule the booking on ${formattedDate} at ${formattedTime}.`;
-  const notificationImage = USER_ROLE.client
-    ? `${shop?.shopImages[0]}`
-    : `${customer?.profile_image}`;
-  //   const rescheduleRequest = await RescheduleRequest.create({
-  //     bookingId: booking._id,
-  //     rescheduleDate: startDate,
-  //     status: ENUM_RESCHEDULE_STATUS.PENDING,
-  //   });
-  const notificationData = {
-    title: 'Reschedule Request',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    type: ENUM_NOTIFICATION_TYPE.RESCHEDULE_BOOKING,
-    bookingId: booking._id,
-    rescheduleDateTime: startDate,
-    // rescheduleId: rescheduleRequest._id,
-  };
-
-  // Create notification for the receiver
-  appEventEmitter.emit('booking.reschedule.requested', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
-    rescheduleDateTime: startDate,
+  // Opens the request (holds the slot) and notifies the other side
+  return createChangeRequest({
+    booking,
+    type: 'reschedule',
+    requestedBy: userData.role === USER_ROLE.client ? 'client' : 'customer',
+    requestedStartTime: startDate,
+    requestedEndTime: endDate,
   });
 };
 
@@ -170,6 +145,109 @@ const changeRescheduleRequestStatus = async (
   return result;
 };
 
+/**
+ * Moves the booking to the requested time after re-checking that the slot is
+ * still free and inside business hours. Used by the notification based
+ * accept and by PATCH /booking/:id/pending-request/respond.
+ */
+export const acceptRescheduleCore = async (params: {
+  accepter: 'customer' | 'client';
+  booking: any;
+  newStart: Date;
+  notificationId?: string;
+}) => {
+  const { accepter, booking, newStart } = params;
+  if (booking.status !== ENUM_BOOKING_STATUS.BOOKED) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Only a booked appointment can be rescheduled',
+    );
+  }
+  assertNewSlotAllowed(newStart);
+  const endDate = new Date(newStart.getTime() + booking.totalDuration * 60000);
+
+  // Hours or bookings may have changed since the request was made.
+  await assertWithinBusinessHours({
+    shopId: booking.shopId,
+    staffId: booking.staffId,
+    date: formatSalonDate(newStart),
+    startDate: newStart,
+    endDate,
+  });
+
+  const session = await mongoose.startSession();
+  let updatedBooking: any;
+  try {
+    session.startTransaction();
+    const conflicts = await findSlotConflicts({
+      staffId: booking.staffId,
+      startDate: newStart,
+      endDate,
+      excludeBookingId: booking._id,
+      session,
+    });
+    if (conflicts.length > 0) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        'The selected time slot is conflict with other booking. Please choose a different time',
+        'BOOKING_SLOT_CONFLICT',
+      );
+    }
+
+    updatedBooking = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: ENUM_BOOKING_STATUS.BOOKED },
+      {
+        $set: {
+          startTime: newStart,
+          endTime: endDate,
+          slotHeld: true,
+          pendingRequest: null,
+        },
+      },
+      { new: true, session },
+    );
+    if (!updatedBooking) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        'Booking status changed before the reschedule was accepted.',
+      );
+    }
+    await session.commitTransaction();
+  } catch (error) {
+    await session.abortTransaction();
+    const code =
+      (error as { code?: number; cause?: { code?: number } })?.code ??
+      (error as { cause?: { code?: number } })?.cause?.code;
+    if (code === 11000) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        'The selected time slot is conflict with other booking. Please choose a different time',
+        'BOOKING_SLOT_CONFLICT',
+      );
+    }
+    throw error;
+  } finally {
+    session.endSession();
+  }
+
+  const request = booking.pendingRequest;
+  await clearRequestNotification(request, params.notificationId);
+  try {
+    // reminders and the review request follow the new time
+    await cancelBookingJobs(updatedBooking._id);
+    await scheduleBookingJobs(updatedBooking, { reset: true });
+    await notifyRequestEvent({
+      type: 'RESCHEDULE_ACCEPTED',
+      bookingId: updatedBooking,
+      actorRole: accepter,
+      occurrence: new Date(request?.createdAt || Date.now()).getTime(),
+    });
+  } catch (error) {
+    console.error('Post-reschedule follow-up failed:', error);
+  }
+  return updatedBooking;
+};
+
 const acceptRescheduleRequest = async (
   userData: JwtPayload,
   notificationId: string,
@@ -181,116 +259,22 @@ const acceptRescheduleRequest = async (
   const booking = await Booking.findById(notification.bookingId);
 
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToRescheduleRequest(userData, notification, booking);
-  if (booking.status !== ENUM_BOOKING_STATUS.BOOKED) {
-    throw new AppError(
-      httpStatus.CONFLICT,
-      'Only a booked appointment can be rescheduled',
-    );
+  assertRequestNotExpired(booking);
+  // requests made after the pending-request rollout are tracked on the booking
+  if (booking.pendingRequest && !getActiveRequest(booking)) {
+    throw noPendingRequestError();
   }
   if (!notification.rescheduleDateTime) {
     throw new AppError(httpStatus.BAD_REQUEST, 'Reschedule time is missing');
   }
-  const shop = await Client.findById(booking.shopId).select(
-    'shopName shopImages user',
-  );
-  const customer = await Customer.findById(booking.customerId).select(
-    'firstName lastName profile_image user',
-  );
-
-  const endDate = new Date(notification.rescheduleDateTime);
-  endDate.setMinutes(
-    notification.rescheduleDateTime.getMinutes() + booking.totalDuration,
-  );
-
-  // Hours or bookings may have changed since the request was made.
-  await assertWithinBusinessHours({
-    shopId: booking.shopId,
-    staffId: booking.staffId,
-    date: formatSalonDate(notification.rescheduleDateTime),
-    startDate: notification.rescheduleDateTime,
-    endDate,
-  });
-
-  const session = await mongoose.startSession();
-  try {
-    session.startTransaction();
-    const conflictingBooking = await Booking.findOne({
-      _id: { $ne: booking._id },
-      staffId: booking.staffId,
-      status: {
-        $in: [ENUM_BOOKING_STATUS.PENDING, ENUM_BOOKING_STATUS.BOOKED],
-      },
-      startTime: { $lt: endDate },
-      endTime: { $gt: notification.rescheduleDateTime },
-    }).session(session);
-    if (conflictingBooking) {
-      throw new AppError(
-        httpStatus.CONFLICT,
-        'The selected time slot is conflict with other booking. Please choose a different time',
-      );
-    }
-
-    const updatedBooking = await Booking.findOneAndUpdate(
-      { _id: booking._id, status: ENUM_BOOKING_STATUS.BOOKED },
-      {
-        $set: {
-          startTime: notification.rescheduleDateTime,
-          endTime: endDate,
-          slotHeld: true,
-        },
-      },
-      { new: true, session },
-    );
-    if (!updatedBooking) {
-      throw new AppError(
-        httpStatus.CONFLICT,
-        'Booking status changed before the reschedule was accepted.',
-      );
-    }
-    await Notification.findByIdAndDelete(notificationId).session(session);
-    await session.commitTransaction();
-  } catch (error) {
-    await session.abortTransaction();
-    const code =
-      (error as { code?: number; cause?: { code?: number } })?.code ??
-      (error as { cause?: { code?: number } })?.cause?.code;
-    if (code === 11000) {
-      throw new AppError(
-        httpStatus.CONFLICT,
-        'The selected time slot is conflict with other booking. Please choose a different time',
-      );
-    }
-    throw error;
-  } finally {
-    session.endSession();
-  }
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop.shopName} accept your reschedule request`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } accept your reschedule request`;
-  const notificationImage = USER_ROLE.client
-    ? `${shop?.shopImages[0]}`
-    : `${customer?.profile_image}`;
-  const notificationData = {
-    title: 'Accept Reschedule Request',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    bookingId: booking._id,
-    type: ENUM_NOTIFICATION_TYPE.GENERAL,
-  };
-
-  appEventEmitter.emit('booking.reschedule.accepted', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
+  await acceptRescheduleCore({
+    accepter: userData.role === USER_ROLE.client ? 'client' : 'customer',
+    booking,
+    newStart: new Date(notification.rescheduleDateTime),
+    notificationId,
   });
 };
 
@@ -305,42 +289,15 @@ const rejectRescheduleRequest = async (
   const booking = await Booking.findById(notification.bookingId);
 
   if (!booking) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found');
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToRescheduleRequest(userData, notification, booking);
-  const shop = await Client.findById(booking.shopId).select(
-    'shopName shopImages',
-  );
-
-  const customer = await Customer.findById(booking.customerId).select(
-    'firstName lastName profile_image',
-  );
-
-  await Notification.findByIdAndDelete(notificationId);
-  const requestReceiver =
-    userData.role === USER_ROLE.client ? booking.customerId : booking.shopId;
-  const notificationMessage =
-    userData.role === USER_ROLE.client
-      ? `${shop.shopName} reject your reschedule request`
-      : `${
-          customer?.firstName + ' ' + customer?.lastName
-        } reject your reschedule request`;
-  const notificationImage = USER_ROLE.client
-    ? `${shop?.shopImages[0]}`
-    : `${customer?.profile_image}`;
-  const notificationData = {
-    title: 'Reject Reschedule Request',
-    message: notificationMessage,
-    image: notificationImage,
-    receiver: requestReceiver,
-    bookingId: booking._id,
-    type: ENUM_NOTIFICATION_TYPE.REJECT_REQUEST,
-  };
-
-  appEventEmitter.emit('booking.reschedule.rejected', {
-    ...notificationData,
-    receiver: requestReceiver.toString(),
-    bookingId: booking._id.toString(),
+  assertRequestNotExpired(booking);
+  await declineChangeRequest({
+    booking,
+    actorRole: partyRoleOf(userData, booking) || 'customer',
+    fallbackNotificationId: notificationId,
+    fallbackType: 'reschedule',
   });
 };
 

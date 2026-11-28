@@ -75,6 +75,37 @@ const changeCancelBookingRequestStatus = catchAsync(async (req, res) => {
     data: result,
   });
 });
+const respondToPendingRequest = catchAsync(async (req, res) => {
+  const result = await BookingService.respondToPendingRequest(
+    req.user,
+    req.params.id,
+    req.body.action,
+    req.body.reason,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message:
+      req.body.action === 'accept'
+        ? 'Request accepted successfully'
+        : 'Request declined successfully',
+    data: result,
+  });
+});
+
+const withdrawPendingRequest = catchAsync(async (req, res) => {
+  const result = await BookingService.withdrawPendingRequest(
+    req.user,
+    req.params.id,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Request withdrawn successfully',
+    data: result,
+  });
+});
+
 const getShopBookings = catchAsync(async (req, res) => {
   const result = await BookingService.getShopBookings(
     req.user.profileId,
@@ -219,6 +250,8 @@ const BookingController = {
   getCustomerBookings,
   createCancelBookingRequest,
   changeCancelBookingRequestStatus,
+  respondToPendingRequest,
+  withdrawPendingRequest,
   getShopBookings,
   getPayOnShopBookingHistory,
   getSalesAndServiceData,

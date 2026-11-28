@@ -6,7 +6,11 @@ import cron from 'node-cron';
 import config from '../../config';
 import AppError from '../../error/appError';
 import isAccountReady from '../../helper/isAccountReady';
-import registrationSuccessEmailBody from '../../mailTemplete/registerSuccessEmail';
+import registrationSuccessEmailBody, {
+  registrationSuccessEmailBodySubject,
+} from '../../mailTemplete/registerSuccessEmail';
+import { EmailLang } from '../../utilities/emailLanguage';
+import getUserFirstName from '../../utilities/userFirstName';
 import {
   getOtpExpiryDate,
   UNVERIFIED_USER_CLEANUP_GRACE_MINUTES,
@@ -43,6 +47,7 @@ const registerCustomer = async (
   customerData: ICustomer,
   platform?: string,
   playerId?: string,
+  lang: EmailLang = 'de',
 ) => {
   if (password !== confirmPassword) {
     throw new AppError(
@@ -85,10 +90,11 @@ const registerCustomer = async (
 
     sendEmail({
       email: user[0].email,
-      subject: 'Activate Your Account',
+      subject: registrationSuccessEmailBodySubject(lang),
       html: registrationSuccessEmailBody(
         customer[0].firstName,
         user[0].verifyCode,
+        lang,
       ),
     });
 
@@ -107,6 +113,7 @@ const registerClient = async (
   password: string,
   confirmPassword: string,
   clientData: IClient,
+  lang: EmailLang = 'de',
 ) => {
   if (password !== confirmPassword) {
     throw new AppError(
@@ -182,10 +189,11 @@ const registerClient = async (
 
     sendEmail({
       email: user[0].email,
-      subject: 'Activate Your Account',
+      subject: registrationSuccessEmailBodySubject(lang),
       html: registrationSuccessEmailBody(
         client[0].firstName,
         user[0].verifyCode,
+        lang,
       ),
     });
 
@@ -326,7 +334,7 @@ const verifyCode = async (email: string, verifyCode: number) => {
   };
 };
 
-const resendVerifyCode = async (email: string) => {
+const resendVerifyCode = async (email: string, lang: EmailLang = 'de') => {
   const user = await User.findOne({ email: email });
   if (!user) {
     throw new AppError(httpStatus.NOT_FOUND, 'User not found');
@@ -345,8 +353,12 @@ const resendVerifyCode = async (email: string) => {
   }
   sendEmail({
     email: updateUser.email,
-    subject: 'Activate Your Account',
-    html: registrationSuccessEmailBody('Dear', updateUser.verifyCode),
+    subject: registrationSuccessEmailBodySubject(lang),
+    html: registrationSuccessEmailBody(
+      await getUserFirstName(updateUser),
+      updateUser.verifyCode,
+      lang,
+    ),
   });
 };
 

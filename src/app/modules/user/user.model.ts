@@ -4,6 +4,12 @@ import config from '../../config';
 import bcrypt from 'bcrypt';
 import formatPhoneNumber from '../../utilities/formatPhoneNumber';
 
+const channelPref = (push: boolean, email: boolean) => ({
+  _id: false,
+  push: { type: Boolean, default: push },
+  email: { type: Boolean, default: email },
+});
+
 const userSchema = new Schema<TUser>(
   {
     email: {
@@ -60,6 +66,17 @@ const userSchema = new Schema<TUser>(
     isDeleted: {
       type: Boolean,
       default: false,
+    },
+    // captured from the app's Accept-Language / X-Timezone-Offset headers
+    language: { type: String, enum: ['de', 'en'], default: 'de' },
+    // minutes east of UTC; unset = Europe/Berlin
+    timezoneOffset: { type: Number },
+    notificationPreferences: {
+      _id: false,
+      bookings: channelPref(true, true),
+      reminders: channelPref(true, false),
+      reviews: channelPref(true, false),
+      chat: channelPref(true, false),
     },
   },
   {

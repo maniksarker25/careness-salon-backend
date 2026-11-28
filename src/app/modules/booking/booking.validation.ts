@@ -29,4 +29,13 @@ export const changeCancelRequestStatusValidationsSchema = z.object({
   }),
 });
 
+export const respondPendingRequestValidationSchema = z.object({
+  body: z.object({
+    action: z.enum(['accept', 'decline'], {
+      required_error: 'Action is required',
+    }),
+    reason: z.string().trim().max(300).optional(),
+  }),
+});
+
 export default bookingValidationSchema;

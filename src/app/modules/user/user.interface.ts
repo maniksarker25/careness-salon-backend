@@ -2,6 +2,14 @@
 import { Model } from 'mongoose';
 import { USER_ROLE } from './user.constant';
 
+export type TChannelPref = { push: boolean; email: boolean };
+export type TNotificationPreferences = {
+  bookings: TChannelPref;
+  reminders: TChannelPref;
+  reviews: TChannelPref;
+  chat: TChannelPref;
+};
+
 export interface TUser {
   // profileId: string;
   // id: string;
@@ -19,6 +27,9 @@ export interface TUser {
   codeExpireIn: Date;
   isActive: boolean;
   isDeleted: boolean;
+  language?: 'de' | 'en';
+  timezoneOffset?: number;
+  notificationPreferences?: TNotificationPreferences;
   updatedAt: Date;
   createdAt: Date;
 }

@@ -6,7 +6,11 @@ import { JwtPayload } from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import config from '../../config';
 import AppError from '../../error/appError';
-import resetPasswordEmailBody from '../../mailTemplete/resetPasswordEmailBody';
+import resetPasswordEmailBody, {
+  resetPasswordEmailBodySubject,
+} from '../../mailTemplete/resetPasswordEmailBody';
+import { EmailLang } from '../../utilities/emailLanguage';
+import getUserFirstName from '../../utilities/userFirstName';
 import { getOtpExpiryDate } from '../../utilities/otp';
 import sendEmail from '../../utilities/sendEmail';
 import Client from '../client/client.model';
@@ -275,7 +279,7 @@ const refreshToken = async (token: string) => {
 };
 
 // forgot password
-const forgetPassword = async (email: string) => {
+const forgetPassword = async (email: string, lang: EmailLang = 'de') => {
   const user = await User.findOne({ email: email });
   if (!user) {
     throw new AppError(httpStatus.NOT_FOUND, 'This user does not exist');
@@ -298,8 +302,12 @@ const forgetPassword = async (email: string) => {
   );
   sendEmail({
     email: user.email,
-    subject: 'Reset password code',
-    html: resetPasswordEmailBody('Dear', resetCode),
+    subject: resetPasswordEmailBodySubject(lang),
+    html: resetPasswordEmailBody(
+      await getUserFirstName(user),
+      resetCode,
+      lang,
+    ),
   });
 
   return null;
@@ -421,7 +429,7 @@ const resetPassword = async (payload: {
   return { accessToken, refreshToken };
 };
 
-const resendResetCode = async (email: string) => {
+const resendResetCode = async (email: string, lang: EmailLang = 'de') => {
   const user = await User.findOne({ email: email });
   if (!user) {
     throw new AppError(httpStatus.NOT_FOUND, 'This user does not exist');
@@ -444,8 +452,12 @@ const resendResetCode = async (email: string) => {
   );
   sendEmail({
     email: user.email,
-    subject: 'Reset password code',
-    html: resetPasswordEmailBody('Dear', resetCode),
+    subject: resetPasswordEmailBodySubject(lang),
+    html: resetPasswordEmailBody(
+      await getUserFirstName(user),
+      resetCode,
+      lang,
+    ),
   });
 
   return null;

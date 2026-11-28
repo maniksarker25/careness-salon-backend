@@ -13,6 +13,7 @@ import Client from '../modules/client/client.model';
 import Transaction from '../modules/transaction/transaction.model';
 import Booking from '../modules/booking/booking.model';
 import emitNewBookingNotification from '../helper/emitNewBookingNotification';
+import { notifyPayment } from '../modules/notification/booking.notifications';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
@@ -154,6 +155,16 @@ const handleBookingPaymentSuccess = async (
 
   await recordBookingTransaction(updatedBooking, transactionId, amount);
   await emitNewBookingNotification(updatedBooking);
+  try {
+    await notifyPayment({
+      type: 'PAYMENT_SUCCEEDED',
+      bookingId: updatedBooking,
+      amount,
+      eventKey: transactionId,
+    });
+  } catch (error) {
+    console.error('Payment success notification failed:', error);
+  }
 };
 
 export default handlePaymentSuccess;

@@ -1,0 +1,259 @@
+import { NotificationEvent } from './notification.enum';
+
+export type NotifLang = 'de' | 'en';
+
+export type NotifVars = {
+  service?: string;
+  customer?: string;
+  shop?: string;
+  actor?: string;
+  address?: string;
+  date?: string;
+  time?: string;
+  newDate?: string;
+  newTime?: string;
+  count?: number;
+  amount?: string;
+  reason?: string;
+  body?: string;
+  sender?: string;
+  followUp?: boolean;
+};
+
+type Text = { title: string; body: string };
+type Template = (v: NotifVars) => Text;
+type Dict = Record<Exclude<NotificationEvent, 'NEW_MESSAGE'>, Template>;
+
+const withReason = (lang: NotifLang, reason?: string) =>
+  reason ? (lang === 'de' ? ` Grund: ${reason}` : ` Reason: ${reason}`) : '';
+
+const de: Dict = {
+  BOOKING_CREATED: (v) => ({
+    title: 'Neue Buchung',
+    body: `Neue Buchung: ${v.service}, ${v.date}, ${v.time} Uhr – ${v.customer}`,
+  }),
+  BOOKING_CONFIRMED: (v) => ({
+    title: 'Buchung bestätigt',
+    body: `Dein Termin bei ${v.shop} am ${v.date} um ${v.time} Uhr ist bestätigt.`,
+  }),
+  REMINDER_24H: (v) => ({
+    title: 'Erinnerung an deinen Termin',
+    body: `Morgen um ${v.time} Uhr hast du einen Termin bei ${v.shop} (${v.service}).`,
+  }),
+  REMINDER_2H: (v) => ({
+    title: 'Dein Termin beginnt bald',
+    body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.`,
+  }),
+  DAILY_AGENDA: (v) => ({
+    title: 'Deine Termine heute',
+    body:
+      v.count === 1
+        ? `Heute: 1 Termin um ${v.time} Uhr`
+        : `Heute: ${v.count} Termine, der erste um ${v.time} Uhr`,
+  }),
+  RESCHEDULE_REQUESTED: (v) => ({
+    title: 'Anfrage zur Terminverschiebung',
+    body: `${v.actor} möchte den Termin vom ${v.date}, ${v.time} Uhr auf den ${v.newDate}, ${v.newTime} Uhr verschieben.`,
+  }),
+  RESCHEDULE_ACCEPTED: (v) => ({
+    title: 'Verschiebung akzeptiert',
+    body: `${v.actor} hat die Verschiebung akzeptiert. Neuer Termin: ${v.date}, ${v.time} Uhr.`,
+  }),
+  RESCHEDULE_DECLINED: (v) => ({
+    title: 'Verschiebung abgelehnt',
+    body: `${v.actor} hat die Verschiebung abgelehnt. Der ursprüngliche Termin am ${v.date} um ${v.time} Uhr bleibt bestehen.${withReason('de', v.reason)}`,
+  }),
+  CANCEL_REQUESTED: (v) => ({
+    title: 'Stornierungsanfrage',
+    body: `${v.actor} möchte den Termin am ${v.date} um ${v.time} Uhr stornieren.`,
+  }),
+  CANCEL_ACCEPTED: (v) => ({
+    title: 'Stornierung bestätigt',
+    body: `Der Termin am ${v.date} um ${v.time} Uhr wurde storniert.`,
+  }),
+  CANCEL_DECLINED: (v) => ({
+    title: 'Stornierung abgelehnt',
+    body: `${v.actor} hat die Stornierung abgelehnt. Der Termin am ${v.date} um ${v.time} Uhr bleibt bestehen.${withReason('de', v.reason)}`,
+  }),
+  REQUEST_EXPIRED: (v) => ({
+    title: 'Anfrage abgelaufen',
+    body: `Die Anfrage ist abgelaufen. Der ursprüngliche Termin am ${v.date} um ${v.time} Uhr bleibt bestehen.`,
+  }),
+  REQUEST_WITHDRAWN: (v) => ({
+    title: 'Anfrage zurückgezogen',
+    body: `${v.actor} hat die Anfrage zurückgezogen. Der Termin am ${v.date} um ${v.time} Uhr bleibt bestehen.`,
+  }),
+  REVIEW_REQUEST: (v) => ({
+    title: v.followUp ? 'Deine Meinung zählt' : 'Wie war dein Termin?',
+    body: v.followUp
+      ? `Erzähle anderen, wie dein Termin bei ${v.shop} war – eine kurze Bewertung reicht.`
+      : `Bewerte deinen Besuch bei ${v.shop}. Das dauert nur eine Minute.`,
+  }),
+  PAYMENT_SUCCEEDED: (v) => ({
+    title: 'Zahlung erfolgreich',
+    body: `Deine Zahlung von ${v.amount} für den Termin bei ${v.shop} am ${v.date} war erfolgreich.`,
+  }),
+  PAYMENT_FAILED: (v) => ({
+    title: 'Zahlung fehlgeschlagen',
+    body: `Deine Zahlung${v.amount ? ` von ${v.amount}` : ''} für den Termin bei ${v.shop} konnte nicht abgeschlossen werden. Bitte versuche es erneut.`,
+  }),
+  PAYOUT_FAILED: () => ({
+    title: 'Auszahlung fehlgeschlagen',
+    body: 'Eine geplante Auszahlung auf dein Bankkonto ist fehlgeschlagen. Bitte prüfe deine Bankdaten in deinem Stripe-Konto oder kontaktiere den Support.',
+  }),
+  PAYMENT_ATTENTION: () => ({
+    title: 'Zahlung erfordert deine Aufmerksamkeit',
+    body: 'Eine Zahlung oder Überweisung zu einer deiner Buchungen konnte nicht automatisch abgeschlossen werden. Bitte kontaktiere den Support.',
+  }),
+  SHOP_ACTIVATED: (v) => ({
+    title: 'Dein Salon wurde freigegeben',
+    body: `Herzlichen Glückwunsch! ${v.shop ? `${v.shop} wurde` : 'Dein Salon wurde'} freigegeben. Bitte verbinde dein Bankkonto, um Zahlungen zu erhalten.`,
+  }),
+  SHOP_DEACTIVATED: (v) => ({
+    title: 'Dein Salon wurde deaktiviert',
+    body: `${v.shop ? `${v.shop} wurde` : 'Dein Salon wurde'} von einem Administrator deaktiviert. Bitte wende dich an den Support.`,
+  }),
+  ADMIN_FEE_ALERT: (v) => ({
+    title: 'Offene Gebühren',
+    body: `Deine offenen Gebühren betragen aktuell ${v.amount}. Bitte begleiche den Betrag, um Einschränkungen zu vermeiden.`,
+  }),
+  PAYOUT_INITIATED: (v) => ({
+    title: 'Auszahlung veranlasst',
+    body: `Eine Auszahlung von ${v.amount} wurde an dein Bankkonto veranlasst.`,
+  }),
+};
+
+const en: Dict = {
+  BOOKING_CREATED: (v) => ({
+    title: 'New booking',
+    body: `New booking: ${v.service}, ${v.date}, ${v.time} – ${v.customer}`,
+  }),
+  BOOKING_CONFIRMED: (v) => ({
+    title: 'Booking confirmed',
+    body: `Your appointment at ${v.shop} on ${v.date} at ${v.time} is confirmed.`,
+  }),
+  REMINDER_24H: (v) => ({
+    title: 'Appointment reminder',
+    body: `Tomorrow at ${v.time} you have an appointment at ${v.shop} (${v.service}).`,
+  }),
+  REMINDER_2H: (v) => ({
+    title: 'Your appointment starts soon',
+    body: `In 2 hours at ${v.time}: ${v.shop}${v.address ? `, ${v.address}` : ''}. Changes and cancellations are no longer possible from now on.`,
+  }),
+  DAILY_AGENDA: (v) => ({
+    title: 'Your appointments today',
+    body:
+      v.count === 1
+        ? `Today: 1 appointment at ${v.time}`
+        : `Today: ${v.count} appointments, first at ${v.time}`,
+  }),
+  RESCHEDULE_REQUESTED: (v) => ({
+    title: 'Reschedule request',
+    body: `${v.actor} would like to move the appointment from ${v.date}, ${v.time} to ${v.newDate}, ${v.newTime}.`,
+  }),
+  RESCHEDULE_ACCEPTED: (v) => ({
+    title: 'Reschedule accepted',
+    body: `${v.actor} accepted the reschedule. New appointment: ${v.date}, ${v.time}.`,
+  }),
+  RESCHEDULE_DECLINED: (v) => ({
+    title: 'Reschedule declined',
+    body: `${v.actor} declined the reschedule. The original appointment on ${v.date} at ${v.time} stands.${withReason('en', v.reason)}`,
+  }),
+  CANCEL_REQUESTED: (v) => ({
+    title: 'Cancellation request',
+    body: `${v.actor} would like to cancel the appointment on ${v.date} at ${v.time}.`,
+  }),
+  CANCEL_ACCEPTED: (v) => ({
+    title: 'Cancellation confirmed',
+    body: `The appointment on ${v.date} at ${v.time} has been canceled.`,
+  }),
+  CANCEL_DECLINED: (v) => ({
+    title: 'Cancellation declined',
+    body: `${v.actor} declined the cancellation. The appointment on ${v.date} at ${v.time} stands.${withReason('en', v.reason)}`,
+  }),
+  REQUEST_EXPIRED: (v) => ({
+    title: 'Request expired',
+    body: `The request has expired. The original appointment on ${v.date} at ${v.time} stands.`,
+  }),
+  REQUEST_WITHDRAWN: (v) => ({
+    title: 'Request withdrawn',
+    body: `${v.actor} withdrew the request. The appointment on ${v.date} at ${v.time} stands.`,
+  }),
+  REVIEW_REQUEST: (v) => ({
+    title: v.followUp ? 'Your opinion matters' : 'How was your appointment?',
+    body: v.followUp
+      ? `Tell others how your appointment at ${v.shop} went – a short review is enough.`
+      : `Rate your visit at ${v.shop}. It only takes a minute.`,
+  }),
+  PAYMENT_SUCCEEDED: (v) => ({
+    title: 'Payment successful',
+    body: `Your payment of ${v.amount} for the appointment at ${v.shop} on ${v.date} was successful.`,
+  }),
+  PAYMENT_FAILED: (v) => ({
+    title: 'Payment failed',
+    body: `Your payment${v.amount ? ` of ${v.amount}` : ''} for the appointment at ${v.shop} could not be completed. Please try again.`,
+  }),
+  PAYOUT_FAILED: () => ({
+    title: 'Payout failed',
+    body: 'A scheduled payout to your bank account failed. Please check your bank details in your Stripe account or contact support.',
+  }),
+  PAYMENT_ATTENTION: () => ({
+    title: 'Payment needs your attention',
+    body: 'A payment or transfer for one of your bookings could not be completed automatically. Please contact support.',
+  }),
+  SHOP_ACTIVATED: (v) => ({
+    title: 'Your salon is approved',
+    body: `Congratulations! ${v.shop ? `${v.shop} has` : 'Your salon has'} been approved. Please connect your bank account to receive payments.`,
+  }),
+  SHOP_DEACTIVATED: (v) => ({
+    title: 'Your salon was deactivated',
+    body: `${v.shop ? `${v.shop} was` : 'Your salon was'} deactivated by an administrator. Please contact support.`,
+  }),
+  ADMIN_FEE_ALERT: (v) => ({
+    title: 'Outstanding fees',
+    body: `Your outstanding fees currently amount to ${v.amount}. Please settle the amount to avoid restrictions.`,
+  }),
+  PAYOUT_INITIATED: (v) => ({
+    title: 'Payout initiated',
+    body: `A payout of ${v.amount} has been initiated to your bank account.`,
+  }),
+};
+
+const dictionaries: Record<NotifLang, Dict> = { de, en };
+
+const chatFallback: Record<NotifLang, string> = {
+  de: 'Neue Nachricht',
+  en: 'New message',
+};
+
+export const renderNotification = (
+  type: NotificationEvent,
+  lang: NotifLang,
+  vars: NotifVars,
+): Text => {
+  if (type === 'NEW_MESSAGE') {
+    return {
+      title: vars.sender || chatFallback[lang],
+      body: vars.body || chatFallback[lang],
+    };
+  }
+  return dictionaries[lang][type](vars);
+};
+
+export const chatAttachmentText: Record<
+  NotifLang,
+  { photo: string; video: string; document: string; generic: string }
+> = {
+  de: {
+    photo: 'Hat ein Foto gesendet',
+    video: 'Hat ein Video gesendet',
+    document: 'Hat ein Dokument gesendet',
+    generic: 'Hat eine Nachricht gesendet',
+  },
+  en: {
+    photo: 'Sent a photo',
+    video: 'Sent a video',
+    document: 'Sent a document',
+    generic: 'Sent a message',
+  },
+};

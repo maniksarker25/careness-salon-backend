@@ -42,67 +42,8 @@ const sendFromEvent = async (
   }
 };
 
-appEventEmitter.on('booking.created', (payload: NotificationPayload) =>
-  sendFromEvent(
-    ENUM_NOTIFICATION_TYPE.BOOKING_CREATED,
-    NOTIFICATION_ENTITY.BOOKING,
-    payload,
-  ),
-);
-
-appEventEmitter.on('booking.cancel.requested', (payload: NotificationPayload) =>
-  sendFromEvent(
-    ENUM_NOTIFICATION_TYPE.BOOKING_CANCEL_REQUESTED,
-    NOTIFICATION_ENTITY.BOOKING,
-    payload,
-  ),
-);
-
-appEventEmitter.on('booking.cancel.accepted', (payload: NotificationPayload) =>
-  sendFromEvent(
-    ENUM_NOTIFICATION_TYPE.BOOKING_CANCEL_ACCEPTED,
-    NOTIFICATION_ENTITY.BOOKING,
-    payload,
-  ),
-);
-
-appEventEmitter.on('booking.cancel.rejected', (payload: NotificationPayload) =>
-  sendFromEvent(
-    ENUM_NOTIFICATION_TYPE.BOOKING_CANCEL_REJECTED,
-    NOTIFICATION_ENTITY.BOOKING,
-    payload,
-  ),
-);
-
-appEventEmitter.on(
-  'booking.reschedule.requested',
-  (payload: NotificationPayload) =>
-    sendFromEvent(
-      ENUM_NOTIFICATION_TYPE.BOOKING_RESCHEDULE_REQUESTED,
-      NOTIFICATION_ENTITY.BOOKING,
-      payload,
-    ),
-);
-
-appEventEmitter.on(
-  'booking.reschedule.accepted',
-  (payload: NotificationPayload) =>
-    sendFromEvent(
-      ENUM_NOTIFICATION_TYPE.BOOKING_RESCHEDULE_ACCEPTED,
-      NOTIFICATION_ENTITY.BOOKING,
-      payload,
-    ),
-);
-
-appEventEmitter.on(
-  'booking.reschedule.rejected',
-  (payload: NotificationPayload) =>
-    sendFromEvent(
-      ENUM_NOTIFICATION_TYPE.BOOKING_RESCHEDULE_REJECTED,
-      NOTIFICATION_ENTITY.BOOKING,
-      payload,
-    ),
-);
+// booking events (created, confirmed, reschedule / cancel requests ...) are sent by
+// booking.notifications.ts through the dispatcher, not through this emitter.
 
 appEventEmitter.on('shop.registered', (payload: NotificationPayload) =>
   sendFromEvent(

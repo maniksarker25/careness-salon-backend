@@ -17,6 +17,20 @@ const servicesSchema = new Schema({
   },
 });
 
+// Pending reschedule / cancel request raised by one party and awaiting the other.
+const pendingRequestSchema = new Schema(
+  {
+    type: { type: String, enum: ['reschedule', 'cancel'], required: true },
+    requestedBy: { type: String, enum: ['customer', 'client'], required: true },
+    requestedStartTime: { type: Date },
+    requestedEndTime: { type: Date },
+    createdAt: { type: Date, default: Date.now },
+    expiresAt: { type: Date, required: true },
+    notificationId: { type: Schema.Types.ObjectId },
+  },
+  { _id: false },
+);
+
 const BookingSchema = new Schema<IBooking>(
   {
     customerId: {
@@ -72,11 +86,31 @@ const BookingSchema = new Schema<IBooking>(
     // Proof that the customer accepted the terms and privacy policy.
     termsAcceptedAt: { type: Date },
     termsVersion: { type: String, trim: true, maxlength: 50 },
+    pendingRequest: { type: pendingRequestSchema, default: null },
   },
   {
     timestamps: true,
+    // `displayStatus` is computed; `id: false` keeps the JSON shape otherwise unchanged
+    id: false,
+    toJSON: { virtuals: true },
   },
 );
+
+// Status shown to the apps: Booking.status plus an open change request.
+BookingSchema.virtual('displayStatus').get(function () {
+  if (!this.status) return undefined;
+  const request = this.pendingRequest;
+  if (
+    this.status === 'booked' &&
+    request &&
+    (!request.expiresAt || new Date(request.expiresAt).getTime() > Date.now())
+  ) {
+    return request.type === 'cancel'
+      ? 'cancellation_requested'
+      : 'reschedule_requested';
+  }
+  return this.status;
+});
 
 BookingSchema.index(
   { staffId: 1, startTime: 1 },

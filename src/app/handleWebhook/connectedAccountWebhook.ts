@@ -4,6 +4,7 @@ import config from '../config';
 import { Request, Response } from 'express';
 import stripeServices from '../modules/stripe/stripe.services';
 import Client from '../modules/client/client.model';
+import { notifyPayoutInitiated, notifyShopEvent } from '../modules/notification/booking.notifications';
 import NotificationService from '../modules/notification/notification.services';
 import {
   ENUM_NOTIFICATION_TYPE,
@@ -36,6 +37,23 @@ const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
         }
         break;
       }
+      case 'payout.created': {
+        const accountId = event.account;
+        if (!accountId) break;
+        const shop = await Client.findOne({ stripAccountId: accountId }).select(
+          '_id',
+        );
+        if (!shop) break;
+        const payout = event.data.object as Stripe.Payout;
+        if (payout.currency === 'eur') {
+          await notifyPayoutInitiated({
+            shopId: shop._id.toString(),
+            payoutId: payout.id,
+            amount: payout.amount / 100,
+          });
+        }
+        break;
+      }
       case 'payout.failed': {
         const accountId = event.account;
         if (!accountId) {
@@ -52,8 +70,15 @@ const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
         }
 
         const payout = event.data.object as Stripe.Payout;
-        const receivers = [shop._id.toString(), USER_ROLE.admin];
-        for (const receiver of receivers) {
+        await notifyShopEvent({
+          type: 'PAYOUT_FAILED',
+          shopId: shop._id.toString(),
+          entity: NOTIFICATION_ENTITY.PAYMENT,
+          dedupeKey: `stripe-payout-failed-${event.id}-shop`,
+          email: true,
+          meta: { payoutId: payout.id },
+        });
+        for (const receiver of [USER_ROLE.admin]) {
           await NotificationService.sendNotification({
             receiver,
             title: 'Salon bank payout failed',
