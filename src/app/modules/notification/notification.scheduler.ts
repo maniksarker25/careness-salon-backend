@@ -29,6 +29,18 @@ const REVIEW_RETRY_MS = 15 * 60 * 1000;
 
 type Outcome = { retryAt?: Date } | void;
 
+// Deferred pushes that no longer make sense once the booking is canceled.
+const STALE_IF_CANCELED = new Set([
+  'BOOKING_CREATED',
+  'BOOKING_CONFIRMED',
+  'RESCHEDULE_REQUESTED',
+  'RESCHEDULE_ACCEPTED',
+  'RESCHEDULE_DECLINED',
+  'CANCEL_REQUESTED',
+  'REQUEST_WITHDRAWN',
+  'REQUEST_EXPIRED',
+]);
+
 const byLang = <T>(build: (lang: NotifLang) => T) => ({
   de: build('de'),
   en: build('en'),
@@ -186,8 +198,13 @@ const processJob = async (job: any): Promise<Outcome> => {
       return sendReviewRequest(job, true);
     case 'DAILY_AGENDA':
       return sendDailyAgenda(job);
-    case 'DEFERRED_PUSH':
+    case 'DEFERRED_PUSH': {
+      if (job.bookingId && STALE_IF_CANCELED.has(job.payload?.data?.type)) {
+        const booking = await Booking.findById(job.bookingId).select('status');
+        if (!booking || booking.status === ENUM_BOOKING_STATUS.CANCELED) return;
+      }
       return sendPushToProfile(job.recipientUserId, job.payload);
+    }
     default:
       return;
   }

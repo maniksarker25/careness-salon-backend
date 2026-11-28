@@ -675,8 +675,12 @@ const getCustomerBookings = async (
 };
 
 // get single booking
-const getSingleBooking = async (id: string) => {
-  const result = await Booking.findById(id)
+const getSingleBooking = async (id: string, userData: JwtPayload) => {
+  const partyFilter =
+    userData?.role === USER_ROLE.client
+      ? { shopId: userData.profileId }
+      : { customerId: userData?.profileId };
+  const result = await Booking.findOne({ _id: id, ...partyFilter })
     .populate({
       path: 'shopId',
       select: 'shopImages shopName location address',

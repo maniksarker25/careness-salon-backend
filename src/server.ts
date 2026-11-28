@@ -34,10 +34,8 @@ async function main() {
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);
-    myServer = server.listen(port, config.base_url as string, () => {
-      logger.info(
-        `Example app listening on port http://192.168.10.153:${config.port}`,
-      );
+    myServer = server.listen(port, () => {
+      logger.info(`Server listening on port ${port}`);
       seedSuperAdmin();
     });
 

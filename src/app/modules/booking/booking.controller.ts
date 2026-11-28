@@ -168,7 +168,10 @@ const markAsComplete = catchAsync(async (req, res) => {
   });
 });
 const getSingleBooking = catchAsync(async (req, res) => {
-  const result = await BookingService.getSingleBooking(req.params.id);
+  const result = await BookingService.getSingleBooking(
+    req.params.id,
+    req.user,
+  );
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
