@@ -8,7 +8,7 @@ import { notifyRequestEvent } from '../notification/booking.notifications';
 import { cancelBookingJobs, scheduleBookingJobs } from '../notification/notification.jobs';
 import {
   declineChangeRequest,
-  clearRequestNotification,
+  settleRequestNotification,
   createChangeRequest,
   partyRoleOf,
 } from '../booking/booking.request';
@@ -231,7 +231,11 @@ export const acceptRescheduleCore = async (params: {
   }
 
   const request = booking.pendingRequest;
-  await clearRequestNotification(request, params.notificationId);
+  await settleRequestNotification(
+    request,
+    params.notificationId,
+    'accepted',
+  );
   try {
     // reminders and the review request follow the new time
     await cancelBookingJobs(updatedBooking._id);
@@ -262,6 +266,7 @@ const acceptRescheduleRequest = async (
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToRescheduleRequest(userData, notification, booking);
+  if (notification.requestStatus) throw noPendingRequestError();
   assertRequestNotExpired(booking);
   // requests made after the pending-request rollout are tracked on the booking
   if (booking.pendingRequest && !getActiveRequest(booking)) {
@@ -292,6 +297,7 @@ const rejectRescheduleRequest = async (
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToRescheduleRequest(userData, notification, booking);
+  if ((notification as any).requestStatus) throw noPendingRequestError();
   assertRequestNotExpired(booking);
   await declineChangeRequest({
     booking,

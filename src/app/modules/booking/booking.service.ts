@@ -16,7 +16,7 @@ import {
   requestForbiddenError,
 } from './booking.utils';
 import {
-  clearRequestNotification,
+  settleRequestNotification,
   createChangeRequest,
   declineChangeRequest,
   partyRoleOf,
@@ -56,15 +56,13 @@ import { USER_ROLE } from '../user/user.constant';
 import {
   DATE_ONLY_REGEX,
   endOfSalon,
-  endOfSalonYear,
-  formatSalonDate,
   formatSalonTime,
   getSalonWeekday,
   startOfSalon,
-  startOfSalonYear,
+  salonRangeFor,
   toSalonDateTime,
 } from '../../utilities/salonTime';
-import { REVENUE_BOOKING_MATCH } from './booking.revenue';
+import { REALISED_BOOKING_MATCH } from './booking.revenue';
 import { assertWithinBusinessHours } from '../bussinessHour/businessHour.utils';
 import {
   claimBookingFinancialOperation,
@@ -674,6 +672,15 @@ const getCustomerBookings = async (
   };
 };
 
+// owner views expose the customer's phone as `customerId.phone` (Customer.phoneNumber)
+const withCustomerPhone = (booking: any) => {
+  const plain = booking?.toJSON ? booking.toJSON() : booking;
+  if (plain?.customerId && typeof plain.customerId === 'object') {
+    plain.customerId.phone = plain.customerId.phoneNumber ?? null;
+  }
+  return plain;
+};
+
 // get single booking
 const getSingleBooking = async (id: string, userData: JwtPayload) => {
   const partyFilter =
@@ -691,13 +698,13 @@ const getSingleBooking = async (id: string, userData: JwtPayload) => {
     })
     .populate({
       path: 'customerId',
-      select: 'firstName lastName profile_image',
+      select: 'firstName lastName profile_image phoneNumber',
     })
     .populate({ path: 'staffId', select: 'name appointmentColor' });
   if (!result) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  return result;
+  return userData?.role === USER_ROLE.client ? withCustomerPhone(result) : result;
 };
 
 // cancel reschedule request
@@ -789,6 +796,7 @@ const acceptCancelBookingRequest = async (
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToCancelRequest(userData, notification, booking);
+  if ((notification as any).requestStatus) throw noPendingRequestError();
   assertRequestNotExpired(booking);
   if (booking.pendingRequest && !getActiveRequest(booking)) {
     throw noPendingRequestError();
@@ -873,7 +881,11 @@ const acceptCancelCore = async (params: {
     );
   }
   const request = booking.pendingRequest;
-  await clearRequestNotification(request, params.notificationId);
+  await settleRequestNotification(
+    request,
+    params.notificationId,
+    'accepted',
+  );
   try {
     await cancelBookingJobs(booking._id);
     await notifyRequestEvent({
@@ -901,6 +913,7 @@ const rejectCancelBookingRequest = async (
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
   assertUserCanRespondToCancelRequest(userData, notification, booking);
+  if ((notification as any).requestStatus) throw noPendingRequestError();
   assertRequestNotExpired(booking);
   await declineChangeRequest({
     booking,
@@ -1001,7 +1014,7 @@ const getShopBookings = async (
         path: 'staffId',
         select: 'name appointmentColor',
       })
-      .populate({ path: 'shopId', select: 'shopName' }).populate({path: 'customerId', select: 'firstName lastName profile_image'}),
+      .populate({ path: 'shopId', select: 'shopName' }).populate({path: 'customerId', select: 'firstName lastName profile_image phoneNumber'}),
     query,
   )
     .search(['name'])
@@ -1017,7 +1030,7 @@ const getShopBookings = async (
     select: 'serviceName durationMinutes price',
   });
   const meta = await bookingQuery.countTotal();
-  const result = await bookingQuery.modelQuery;
+  const result = (await bookingQuery.modelQuery).map(withCustomerPhone);
 
   return {
     meta,
@@ -1070,126 +1083,25 @@ const getPayOnShopBookingHistory = async (
   };
 };
 
-const getSalesAndServiceData = async (
-  shopId: string,
-  query: Record<string, unknown>,
-) => {
-  //!TODO: need to make changes
-  const matchQuery: any = {
-    shopId: new mongoose.Types.ObjectId(shopId),
-    ...REVENUE_BOOKING_MATCH,
-  };
-
-  if (query.staffId) {
-    matchQuery.staffId = new mongoose.Types.ObjectId(query.staffId as string);
-  }
-
-  const currentDate = new Date();
-  let dateFilter: any = {};
-
-  if (query.timeRange === 'today') {
-    // Start and end of today in salon (Germany) time
-    dateFilter = {
-      startTime: {
-        $gte: startOfSalon('day', currentDate),
-        $lte: endOfSalon('day', currentDate),
-      },
-    };
-  } else if (query.timeRange === 'last-month') {
-    // Whole current month in salon time (inclusive of the last day)
-    dateFilter = {
-      startTime: {
-        $gte: startOfSalon('month', currentDate),
-        $lte: endOfSalon('month', currentDate),
-      },
-    };
-  } else if (query.timeRange === 'last-year') {
-    // Get the first and last date of the current year (this year, not the last year)
-    const salonYear = Number(formatSalonDate(currentDate).slice(0, 4));
-    dateFilter = {
-      startTime: {
-        $gte: startOfSalonYear(salonYear),
-        $lte: endOfSalonYear(salonYear),
-      },
-    };
-  }
-
-  if (Object.keys(dateFilter).length > 0) {
-    matchQuery.startTime = dateFilter.startTime;
-  }
-
-  // const result = await Booking.aggregate([
-  //   {
-  //     $match: matchQuery,
-  //   },
-  //   {
-  //     $facet: {
-  //       totalSales: [
-  //         {
-  //           $group: {
-  //             _id: null,
-  //             totalSales: { $sum: '$totalPrice' },
-  //           },
-  //         },
-  //       ],
-  //       serviceDetails: [
-  //         {
-  //           $unwind: '$services',
-  //         },
-  //         {
-  //           $group: {
-  //             _id: '$services.serviceId',
-  //             serviceCount: { $sum: 1 },
-  //             totalSales: { $sum: '$services.price' },
-  //           },
-  //         },
-  //         {
-  //           $lookup: {
-  //             from: 'services',
-  //             localField: '_id',
-  //             foreignField: '_id',
-  //             as: 'serviceDetails',
-  //           },
-  //         },
-  //         {
-  //           $unwind: '$serviceDetails',
-  //         },
-  //         {
-  //           $project: {
-  //             serviceName: '$serviceDetails.name',
-  //             serviceCount: 1,
-  //             totalSales: 1,
-  //           },
-  //         },
-  //       ],
-  //     },
-  //   },
-  //   {
-  //     $unwind: '$totalSales',
-  //   },
-  // ]);
-
-  const result = await Booking.aggregate([
-    {
-      $match: matchQuery,
-    },
+const summarizeBookings = async (match: Record<string, unknown>) => {
+  const [result] = await Booking.aggregate([
+    { $match: match },
     {
       $facet: {
-        totalSales: [
+        totals: [
           {
             $group: {
               _id: null,
-              totalSales: { $sum: '$totalPrice' },
+              total: { $sum: '$totalPrice' },
+              bookingCount: { $sum: 1 },
             },
           },
         ],
         serviceDetails: [
-          {
-            $unwind: '$services',
-          },
+          { $unwind: '$services' },
           {
             $group: {
-              _id: '$services.serviceId', // Group by serviceId
+              _id: '$services.serviceId',
               serviceCount: { $sum: 1 },
               totalSales: { $sum: '$services.price' },
             },
@@ -1197,14 +1109,12 @@ const getSalesAndServiceData = async (
           {
             $lookup: {
               from: 'services',
-              localField: '_id', // serviceId in Booking
-              foreignField: '_id', // _id in services
+              localField: '_id',
+              foreignField: '_id',
               as: 'serviceDetails',
             },
           },
-          {
-            $unwind: '$serviceDetails', // Convert array to object
-          },
+          { $unwind: '$serviceDetails' },
           {
             $project: {
               serviceName: '$serviceDetails.serviceName',
@@ -1215,16 +1125,54 @@ const getSalesAndServiceData = async (
         ],
       },
     },
-    {
-      $unwind: '$totalSales',
-    },
   ]);
-  const totalSales = result[0]?.totalSales?.totalSales || 0;
-  const serviceDetails = result[0]?.serviceDetails || [];
+  return {
+    total: result?.totals?.[0]?.total || 0,
+    bookingCount: result?.totals?.[0]?.bookingCount || 0,
+    serviceDetails: result?.serviceDetails || [],
+  };
+};
+
+// realised = completed, or paid online and not canceled; scheduled = booked
+// pay-on-shop appointments still in the future. Both limited to the period.
+const getSalesAndServiceData = async (
+  shopId: string,
+  query: Record<string, unknown>,
+) => {
+  const base: any = { shopId: new mongoose.Types.ObjectId(shopId) };
+  if (query.staffId) {
+    base.staffId = new mongoose.Types.ObjectId(query.staffId as string);
+  }
+
+  const now = new Date();
+  const range = salonRangeFor(query.timeRange, now);
+  const period = range ? { $gte: range.start, $lte: range.end } : {};
+
+  const [realised, scheduled] = await Promise.all([
+    summarizeBookings({
+      ...base,
+      ...REALISED_BOOKING_MATCH,
+      ...(range ? { startTime: period } : {}),
+    }),
+    summarizeBookings({
+      ...base,
+      status: ENUM_BOOKING_STATUS.BOOKED,
+      paymentType: ENUM_PAYMENT_TYPE.PAY_ON_SHOP,
+      startTime: range
+        ? { $gte: new Date(Math.max(range.start.getTime(), now.getTime())), $lte: range.end }
+        : { $gt: now },
+    }),
+  ]);
 
   return {
-    totalSales,
-    serviceDetails,
+    totalSales: realised.total,
+    serviceDetails: realised.serviceDetails,
+    realised: { total: realised.total, bookingCount: realised.bookingCount },
+    scheduled: {
+      total: scheduled.total,
+      bookingCount: scheduled.bookingCount,
+    },
+    scheduledServiceDetails: scheduled.serviceDetails,
   };
 };
 

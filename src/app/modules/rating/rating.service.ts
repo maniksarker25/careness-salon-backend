@@ -8,6 +8,8 @@ import { Rating } from './rating.model';
 import QueryBuilder from '../../builder/QueryBuilder';
 import Booking from '../booking/booking.model';
 import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
+import Customer from '../customer/customer.model';
+import { notify } from '../notification/notification.dispatcher';
 
 const createRating = async (customerId: string, payload: IRating) => {
   const shop = await Client.findById(payload.shop);
@@ -63,6 +65,28 @@ const createRating = async (customerId: string, payload: IRating) => {
   await Staff.findByIdAndUpdate(payload.staff, {
     $inc: { totalRating: payload.staffRating, totalRatingCount: 1 },
   });
+
+  // tell the salon (push / e-mail follow its "reviews" preference); never blocks the review
+  try {
+    const customer: any = await Customer.findById(customerId)
+      .select('firstName lastName profile_image')
+      .lean();
+    const name =
+      [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') ||
+      'Carenes';
+    await notify({
+      type: 'NEW_REVIEW',
+      category: 'reviews',
+      recipient: { profileId: String(payload.shop), role: 'client' },
+      dedupeKey: `review_${result._id}`,
+      entity: 'SHOP',
+      image: customer?.profile_image,
+      vars: { stars: String(payload.shopRating), customer: name },
+      meta: { ratingId: String(result._id) },
+    });
+  } catch (error) {
+    console.error('New review notification failed:', error);
+  }
 
   return result;
 };

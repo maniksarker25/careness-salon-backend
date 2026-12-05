@@ -15,7 +15,7 @@ import {
 } from './booking.notifications';
 import { notify, sendPushToProfile } from './notification.dispatcher';
 import { upsertJob } from './notification.jobs';
-import Notification from './notification.model';
+import { settleRequestNotification } from '../booking/booking.request';
 import { NotifLang, renderNotification } from './notification.i18n';
 import ScheduledNotification from './scheduledNotification.model';
 import buildNotificationEmail from '../../mailTemplete/notificationEmail';
@@ -292,9 +292,7 @@ export const expirePendingRequests = async () => {
     const request = before?.pendingRequest;
     if (!request) continue;
     try {
-      if (request.notificationId) {
-        await Notification.deleteOne({ _id: request.notificationId });
-      }
+      await settleRequestNotification(request, undefined, 'expired');
       await notifyRequestEvent({
         type: 'REQUEST_EXPIRED',
         bookingId: _id,

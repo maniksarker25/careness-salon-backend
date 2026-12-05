@@ -10,7 +10,11 @@ import Notification from './notification.model';
 import mongoose from 'mongoose';
 import { Device } from '../device/device.model';
 import { User } from '../user/user.model';
-import { mergePreferences } from './notification.dispatcher';
+import {
+  PREFERENCE_CATEGORIES,
+  preferencesForRole,
+} from './notification.dispatcher';
+import AppError from '../../error/appError';
 import Booking from '../booking/booking.model';
 import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
 
@@ -49,7 +53,7 @@ const withActionable = async (notifications: any[]) => {
   const now = Date.now();
   return items.map((n) => {
     let actionable = false;
-    if (isRequest(n) && n.bookingId) {
+    if (isRequest(n) && n.bookingId && !n.requestStatus) {
       const b = byId.get(n.bookingId.toString());
       if (
         b &&
@@ -293,17 +297,32 @@ const getUnreadCount = async (user: JwtPayload) => ({
   }),
 });
 
+const preferenceRole = (user: JwtPayload) =>
+  user?.role === USER_ROLE.client ? 'client' : 'customer';
+
 const getPreferences = async (user: JwtPayload) => {
   const account: any = await User.findById(user.id)
     .select('notificationPreferences')
     .lean();
-  return mergePreferences(account?.notificationPreferences);
+  return preferencesForRole(
+    account?.notificationPreferences,
+    preferenceRole(user),
+  );
 };
 
 const updatePreferences = async (
   user: JwtPayload,
   changes: Record<string, { push?: boolean; email?: boolean }>,
 ) => {
+  const allowed: string[] = PREFERENCE_CATEGORIES[preferenceRole(user)];
+  const unknown = Object.keys(changes).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) {
+    throw new AppError(
+      400,
+      `Unknown notification categories: ${unknown.join(', ')}`,
+      'NOTIFICATION_UNKNOWN_CATEGORY',
+    );
+  }
   const set: Record<string, boolean> = {};
   for (const [category, channels] of Object.entries(changes)) {
     for (const [channel, value] of Object.entries(channels || {})) {

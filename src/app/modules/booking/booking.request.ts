@@ -29,12 +29,30 @@ export const partyRoleOf = (
   return null;
 };
 
-export const clearRequestNotification = async (
-  request?: { notificationId?: any } | null,
-  fallbackNotificationId?: string,
+export type RequestOutcome = 'accepted' | 'declined' | 'expired' | 'withdrawn';
+
+/**
+ * Keeps the request notification in the list but marks how it ended, so the
+ * apps show "Accepted / Declined / Expired / Withdrawn" instead of the buttons.
+ */
+export const settleRequestNotification = async (
+  request: { notificationId?: any } | null | undefined,
+  fallbackNotificationId: string | undefined,
+  requestStatus: RequestOutcome,
+  declineReason?: string,
 ) => {
   const id = request?.notificationId || fallbackNotificationId;
-  if (id) await Notification.deleteOne({ _id: id });
+  if (!id) return;
+  const reason = declineReason?.trim();
+  await Notification.updateOne(
+    { _id: id },
+    {
+      $set: {
+        requestStatus,
+        ...(reason ? { declineReason: reason } : {}),
+      },
+    },
+  );
 };
 
 /**
@@ -123,7 +141,12 @@ export const declineChangeRequest = async (params: {
   );
   if (request && !before?.pendingRequest) throw noPendingRequestError();
   const type = request?.type || params.fallbackType;
-  await clearRequestNotification(request, params.fallbackNotificationId);
+  await settleRequestNotification(
+    request,
+    params.fallbackNotificationId,
+    'declined',
+    params.reason,
+  );
   await notifyRequestEvent({
     type: type === 'cancel' ? 'CANCEL_DECLINED' : 'RESCHEDULE_DECLINED',
     bookingId: booking._id,
@@ -152,7 +175,7 @@ export const withdrawChangeRequest = async (user: JwtPayload, bookingId: string)
     { new: false },
   );
   if (!before?.pendingRequest) throw noPendingRequestError();
-  await clearRequestNotification(request);
+  await settleRequestNotification(request, undefined, 'withdrawn');
   await notifyRequestEvent({
     type: 'REQUEST_WITHDRAWN',
     bookingId: booking._id,

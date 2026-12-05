@@ -18,6 +18,7 @@ export type NotifVars = {
   body?: string;
   sender?: string;
   followUp?: boolean;
+  stars?: string;
 };
 
 type Text = { title: string; body: string };
@@ -45,7 +46,7 @@ const de: Dict = {
     body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.`,
   }),
   DAILY_AGENDA: (v) => ({
-    title: 'Deine Termine heute',
+    title: 'Ihre Termine heute',
     body:
       v.count === 1
         ? `Heute: 1 Termin um ${v.time} Uhr`
@@ -99,27 +100,31 @@ const de: Dict = {
   }),
   PAYOUT_FAILED: () => ({
     title: 'Auszahlung fehlgeschlagen',
-    body: 'Eine geplante Auszahlung auf dein Bankkonto ist fehlgeschlagen. Bitte prüfe deine Bankdaten in deinem Stripe-Konto oder kontaktiere den Support.',
+    body: 'Eine geplante Auszahlung auf Ihr Bankkonto ist fehlgeschlagen. Bitte prüfen Sie Ihre Bankdaten in Ihrem Stripe-Konto oder kontaktieren Sie den Support.',
   }),
   PAYMENT_ATTENTION: () => ({
-    title: 'Zahlung erfordert deine Aufmerksamkeit',
-    body: 'Eine Zahlung oder Überweisung zu einer deiner Buchungen konnte nicht automatisch abgeschlossen werden. Bitte kontaktiere den Support.',
+    title: 'Zahlung erfordert Ihre Aufmerksamkeit',
+    body: 'Eine Zahlung oder Überweisung zu einer Ihrer Buchungen konnte nicht automatisch abgeschlossen werden. Bitte kontaktieren Sie den Support.',
   }),
   SHOP_ACTIVATED: (v) => ({
-    title: 'Dein Salon wurde freigegeben',
-    body: `Herzlichen Glückwunsch! ${v.shop ? `${v.shop} wurde` : 'Dein Salon wurde'} freigegeben. Bitte verbinde dein Bankkonto, um Zahlungen zu erhalten.`,
+    title: 'Ihr Salon wurde freigegeben',
+    body: `Herzlichen Glückwunsch! ${v.shop ? `${v.shop} wurde` : 'Ihr Salon wurde'} freigegeben. Bitte verbinden Sie Ihr Bankkonto, um Zahlungen zu erhalten.`,
   }),
   SHOP_DEACTIVATED: (v) => ({
-    title: 'Dein Salon wurde deaktiviert',
-    body: `${v.shop ? `${v.shop} wurde` : 'Dein Salon wurde'} von einem Administrator deaktiviert. Bitte wende dich an den Support.`,
+    title: 'Ihr Salon wurde deaktiviert',
+    body: `${v.shop ? `${v.shop} wurde` : 'Ihr Salon wurde'} von einem Administrator deaktiviert. Bitte wenden Sie sich an den Support.`,
   }),
   ADMIN_FEE_ALERT: (v) => ({
     title: 'Offene Gebühren',
-    body: `Deine offenen Gebühren betragen aktuell ${v.amount}. Bitte begleiche den Betrag, um Einschränkungen zu vermeiden.`,
+    body: `Ihre offenen Gebühren betragen aktuell ${v.amount}. Bitte begleichen Sie den Betrag, um Einschränkungen zu vermeiden.`,
+  }),
+  NEW_REVIEW: (v) => ({
+    title: 'Neue Bewertung',
+    body: `Neue Bewertung: ${v.stars} Sterne von ${v.customer}`,
   }),
   PAYOUT_INITIATED: (v) => ({
     title: 'Auszahlung veranlasst',
-    body: `Eine Auszahlung von ${v.amount} wurde an dein Bankkonto veranlasst.`,
+    body: `Eine Auszahlung von ${v.amount} wurde an Ihr Bankkonto veranlasst.`,
   }),
 };
 
@@ -212,6 +217,10 @@ const en: Dict = {
   ADMIN_FEE_ALERT: (v) => ({
     title: 'Outstanding fees',
     body: `Your outstanding fees currently amount to ${v.amount}. Please settle the amount to avoid restrictions.`,
+  }),
+  NEW_REVIEW: (v) => ({
+    title: 'New review',
+    body: `New review: ${v.stars} stars from ${v.customer}`,
   }),
   PAYOUT_INITIATED: (v) => ({
     title: 'Payout initiated',

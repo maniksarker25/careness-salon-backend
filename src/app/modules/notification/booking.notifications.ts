@@ -31,6 +31,10 @@ const copy = {
     date: 'Datum',
     time: 'Uhrzeit',
     total: 'Gesamtbetrag',
+    customer: 'Kunde',
+    duration: 'Dauer',
+    minutes: 'Minuten',
+    newBookingIntro: 'Es wurde eine neue Buchung für Ihren Salon vorgenommen:',
     payment: 'Zahlungsart',
     online: 'Online-Zahlung',
     onShop: 'Zahlung vor Ort im Salon',
@@ -48,6 +52,10 @@ const copy = {
     date: 'Date',
     time: 'Time',
     total: 'Total',
+    customer: 'Customer',
+    duration: 'Duration',
+    minutes: 'minutes',
+    newBookingIntro: 'A new booking has been made at your salon:',
     payment: 'Payment method',
     online: 'Online payment',
     onShop: 'Pay at the salon',
@@ -152,7 +160,7 @@ type SimpleEmailOpts = {
 
 const buildEmail =
   (o: SimpleEmailOpts): NonNullable<NotifyInput['email']> =>
-  ({ lang, firstName }) => {
+  ({ lang, firstName, formal }) => {
     const { title, body } = renderNotification(o.type, lang, o.vars[lang]);
     const v = o.vars[lang];
     const c = copy[lang];
@@ -162,6 +170,7 @@ const buildEmail =
         lang,
         title,
         firstName,
+        formal,
         paragraphs: [o.intro ? o.intro(lang) : body],
         details: [
           [c.shop, [v.shop, v.address].filter(Boolean).join(', ')],
@@ -200,7 +209,35 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
       paymentType: booking.paymentType,
       totalPrice: booking.totalPrice,
     },
-    email: buildEmail({ type: 'BOOKING_CREATED', ctx, vars }),
+    email: ({ lang, firstName, formal }) => {
+      const c = copy[lang];
+      const v = vars[lang];
+      const { title } = renderNotification('BOOKING_CREATED', lang, v);
+      return {
+        subject: title,
+        html: buildNotificationEmail({
+          lang,
+          title,
+          firstName,
+          formal,
+          paragraphs: [c.newBookingIntro],
+          details: [
+            [c.customer, v.customer || ''],
+            [c.services, v.service || ''],
+            [c.date, v.date || ''],
+            [c.time, `${v.time || ''}${lang === 'de' ? ' Uhr' : ''}`],
+            [c.duration, `${booking.totalDuration} ${c.minutes}`],
+            [c.total, formatEuro(booking.totalPrice, lang)],
+            [
+              c.payment,
+              booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE
+                ? c.online
+                : c.onShop,
+            ],
+          ],
+        }),
+      };
+    },
     varsByLang: vars,
   } as NotifyInput);
 
@@ -420,13 +457,19 @@ export const notifyPayoutInitiated = async (opts: {
     entity: 'PAYMENT',
     varsByLang: byLang((lang) => ({ amount: formatEuro(opts.amount, lang) })),
     meta: { payoutId: opts.payoutId },
-    email: ({ lang, firstName }) => {
+    email: ({ lang, firstName, formal }) => {
       const { title, body } = renderNotification('PAYOUT_INITIATED', lang, {
         amount: formatEuro(opts.amount, lang),
       });
       return {
         subject: title,
-        html: buildNotificationEmail({ lang, title, firstName, paragraphs: [body] }),
+        html: buildNotificationEmail({
+          lang,
+          title,
+          firstName,
+          formal,
+          paragraphs: [body],
+        }),
       };
     },
   } as NotifyInput);
@@ -465,7 +508,15 @@ export const notifyShopEvent = async (opts: {
     ...(opts.email
       ? {
           emailPolicy: 'always' as const,
-          email: ({ lang, firstName }: { lang: NotifLang; firstName?: string }) => {
+          email: ({
+            lang,
+            firstName,
+            formal,
+          }: {
+            lang: NotifLang;
+            firstName?: string;
+            formal: boolean;
+          }) => {
             const { title, body } = renderNotification(opts.type, lang, vars[lang]);
             return {
               subject: title,
@@ -473,6 +524,7 @@ export const notifyShopEvent = async (opts: {
                 lang,
                 title,
                 firstName,
+                formal,
                 paragraphs: [body],
               }),
             };

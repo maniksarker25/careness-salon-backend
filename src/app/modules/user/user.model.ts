@@ -77,6 +77,10 @@ const userSchema = new Schema<TUser>(
       reminders: channelPref(true, false),
       reviews: channelPref(true, false),
       chat: channelPref(true, false),
+      newBookings: channelPref(true, true),
+      requests: channelPref(true, true),
+      dailyAgenda: channelPref(true, false),
+      payouts: channelPref(true, true),
     },
   },
   {

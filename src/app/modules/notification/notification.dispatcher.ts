@@ -32,7 +32,71 @@ export const DEFAULT_PREFERENCES: TNotificationPreferences = {
   reminders: { push: true, email: false },
   reviews: { push: true, email: false },
   chat: { push: true, email: false },
+  newBookings: { push: true, email: true },
+  requests: { push: true, email: true },
+  dailyAgenda: { push: true, email: false },
+  payouts: { push: true, email: true },
 };
+
+/** Categories each role can see and change. */
+export const PREFERENCE_CATEGORIES: Record<
+  'customer' | 'client',
+  (keyof TNotificationPreferences)[]
+> = {
+  customer: ['bookings', 'reminders', 'reviews', 'chat'],
+  client: [
+    'newBookings',
+    'requests',
+    'dailyAgenda',
+    'reviews',
+    'payouts',
+    'chat',
+  ],
+};
+
+/** Preferences of one role only (missing keys filled with the defaults). */
+export const preferencesForRole = (
+  stored: Partial<Record<keyof TNotificationPreferences, any>> | null | undefined,
+  role: 'customer' | 'client',
+): Partial<TNotificationPreferences> => {
+  const all = mergePreferences(stored);
+  return Object.fromEntries(
+    PREFERENCE_CATEGORIES[role].map((category) => [category, all[category]]),
+  );
+};
+
+/** Shop owner category of an event (customers keep the category the caller passed). */
+const OWNER_EVENT_CATEGORY: Record<string, NotificationCategory> = {
+  BOOKING_CREATED: 'newBookings',
+  BOOKING_CONFIRMED: 'newBookings',
+  RESCHEDULE_REQUESTED: 'requests',
+  RESCHEDULE_ACCEPTED: 'requests',
+  RESCHEDULE_DECLINED: 'requests',
+  CANCEL_REQUESTED: 'requests',
+  CANCEL_ACCEPTED: 'requests',
+  CANCEL_DECLINED: 'requests',
+  REQUEST_EXPIRED: 'requests',
+  REQUEST_WITHDRAWN: 'requests',
+  DAILY_AGENDA: 'dailyAgenda',
+  NEW_REVIEW: 'reviews',
+  NEW_MESSAGE: 'chat',
+  PAYMENT_SUCCEEDED: 'payouts',
+  PAYMENT_FAILED: 'payouts',
+  PAYOUT_INITIATED: 'payouts',
+  PAYOUT_FAILED: 'payouts',
+  PAYMENT_ATTENTION: 'payouts',
+  ADMIN_FEE_ALERT: 'payouts',
+};
+
+const categoryFor = (
+  role: 'customer' | 'client',
+  type: string,
+  requested: NotificationCategory,
+): NotificationCategory =>
+  role === 'client'
+    ? OWNER_EVENT_CATEGORY[type] ||
+      (requested === 'bookings' ? 'newBookings' : requested)
+    : requested;
 
 export const mergePreferences = (
   stored?: Partial<Record<keyof TNotificationPreferences, any>> | null,
@@ -204,7 +268,12 @@ export type NotifyInput = {
   inApp?: boolean; // default true
   push?: boolean; // default true (still subject to the preference)
   pushPolicy?: 'preference' | 'always'; // default preference
-  email?: (ctx: { lang: NotifLang; firstName?: string }) => EmailContent;
+  email?: (ctx: {
+    lang: NotifLang;
+    firstName?: string;
+    /** recipient is a salon owner: formal German ("Sie") */
+    formal: boolean;
+  }) => EmailContent;
   emailPolicy?: 'preference' | 'always'; // default preference
   bypassQuietHours?: boolean;
 };
@@ -267,7 +336,8 @@ export const notify = async (input: NotifyInput) => {
     }
   }
 
-  const prefs = recipient.prefs[input.category];
+  const prefs =
+    recipient.prefs[categoryFor(recipient.role, input.type, input.category)];
 
   if (input.push !== false && (input.pushPolicy === 'always' || prefs.push)) {
     try {
@@ -300,7 +370,11 @@ export const notify = async (input: NotifyInput) => {
     (input.emailPolicy === 'always' || prefs.email)
   ) {
     try {
-      const content = input.email({ lang, firstName: recipient.firstName });
+      const content = input.email({
+        lang,
+        firstName: recipient.firstName,
+        formal: recipient.role === 'client',
+      });
       await sendEmail({ email: recipient.email, ...content });
     } catch (error) {
       console.error(`Email for ${input.type} failed:`, error);

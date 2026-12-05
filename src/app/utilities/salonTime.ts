@@ -126,5 +126,61 @@ export const salonDayRange = (date: string): { start: Date; end: Date } => ({
   end: toSalonDateTime(dayjs.utc(date).add(1, 'day').format('YYYY-MM-DD'), '00:00'),
 });
 
+export type SalonTimeRange =
+  | 'today'
+  | 'this-week'
+  | 'this-month'
+  | 'last-month'
+  | 'this-year'
+  | 'last-year';
+
+/**
+ * [start, end] (both inclusive instants) of a named salon-local period, or
+ * null for an unknown / missing value (= all time). Weeks run Monday-Sunday;
+ * `last-month` / `last-year` are the real previous calendar month / year.
+ * Built from calendar dates, so DST changes inside the period are handled.
+ */
+export const salonRangeFor = (
+  range: unknown,
+  now: Date = new Date(),
+): { start: Date; end: Date } | null => {
+  const today = dayjs.utc(formatSalonDate(now));
+  const endOfDay = (d: dayjs.Dayjs) =>
+    new Date(salonDayRange(d.format('YYYY-MM-DD')).end.getTime() - 1);
+  const startOfDay = (d: dayjs.Dayjs) =>
+    salonDayRange(d.format('YYYY-MM-DD')).start;
+  switch (range) {
+    case 'today':
+      return { start: startOfDay(today), end: endOfDay(today) };
+    case 'this-week': {
+      const monday = today.subtract((today.day() + 6) % 7, 'day');
+      return {
+        start: startOfDay(monday),
+        end: endOfDay(monday.add(6, 'day')),
+      };
+    }
+    case 'this-month':
+      return {
+        start: startOfDay(today.startOf('month')),
+        end: endOfDay(today.endOf('month')),
+      };
+    case 'last-month': {
+      const prev = today.startOf('month').subtract(1, 'month');
+      return { start: startOfDay(prev), end: endOfDay(prev.endOf('month')) };
+    }
+    case 'this-year':
+      return {
+        start: startOfDay(today.startOf('year')),
+        end: endOfDay(today.endOf('year')),
+      };
+    case 'last-year': {
+      const prev = today.startOf('year').subtract(1, 'year');
+      return { start: startOfDay(prev), end: endOfDay(prev.endOf('year')) };
+    }
+    default:
+      return null;
+  }
+};
+
 /** Current "HH:mm" in the salon's timezone. */
 export const nowSalonTime = (): string => formatSalonTime(new Date());

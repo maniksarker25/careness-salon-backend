@@ -14,6 +14,11 @@ const updatePreferencesSchema = z.object({
       reminders: channel.optional(),
       reviews: channel.optional(),
       chat: channel.optional(),
+      // shop owner categories; the service rejects keys of the other role
+      newBookings: channel.optional(),
+      requests: channel.optional(),
+      dailyAgenda: channel.optional(),
+      payouts: channel.optional(),
     })
     .strict(),
 });

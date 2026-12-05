@@ -53,6 +53,16 @@ const notificationSchema = new Schema(
       type: Date,
     },
 
+    // set once a request notification was answered, expired or withdrawn
+    requestStatus: {
+      type: String,
+      enum: ['accepted', 'declined', 'expired', 'withdrawn'],
+    },
+
+    declineReason: {
+      type: String,
+    },
+
     isRead: {
       type: Boolean,
       default: false,

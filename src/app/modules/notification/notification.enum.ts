@@ -63,6 +63,7 @@ export const NOTIFICATION_EVENT = {
   SHOP_ACTIVATED: 'SHOP_ACTIVATED',
   SHOP_DEACTIVATED: 'SHOP_DEACTIVATED',
   ADMIN_FEE_ALERT: 'ADMIN_FEE_ALERT',
+  NEW_REVIEW: 'NEW_REVIEW',
 } as const;
 
 export type NotificationEvent =
@@ -72,4 +73,8 @@ export type NotificationCategory =
   | 'bookings'
   | 'reminders'
   | 'reviews'
-  | 'chat';
+  | 'chat'
+  | 'newBookings'
+  | 'requests'
+  | 'dailyAgenda'
+  | 'payouts';

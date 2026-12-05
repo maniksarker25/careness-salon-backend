@@ -3,11 +3,17 @@ import { Model } from 'mongoose';
 import { USER_ROLE } from './user.constant';
 
 export type TChannelPref = { push: boolean; email: boolean };
+// customer categories: bookings, reminders, reviews, chat
+// shop owner (client) categories: newBookings, requests, dailyAgenda, reviews, payouts, chat
 export type TNotificationPreferences = {
   bookings: TChannelPref;
   reminders: TChannelPref;
   reviews: TChannelPref;
   chat: TChannelPref;
+  newBookings: TChannelPref;
+  requests: TChannelPref;
+  dailyAgenda: TChannelPref;
+  payouts: TChannelPref;
 };
 
 export interface TUser {

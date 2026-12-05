@@ -16,6 +16,10 @@ const footer = {
     rights: 'Alle Rechte vorbehalten.',
     hello: 'Hallo',
     helloAnon: 'Hallo,',
+    // formal address (salon owners)
+    autoFormal: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
+    helloFormal: 'Guten Tag',
+    helloAnonFormal: 'Guten Tag,',
   },
 };
 
@@ -26,13 +30,22 @@ const buildNotificationEmail = (opts: {
   lang: EmailLang;
   title: string;
   firstName?: string;
+  formal?: boolean; // German "Sie" address and "Guten Tag" salutation
   paragraphs: string[]; // plain text, escaped here
   details?: Array<[string, string]>; // label / value rows, escaped here
   sections?: EmailSection[]; // separated blocks (policy, legal text), escaped here
 }): string => {
-  const f = footer[opts.lang];
-  const first = (opts.firstName || '').trim().split(/\s+/)[0];
-  const greeting = first ? `${f.hello} ${escapeHtml(first)},` : f.helloAnon;
+  const f = footer[opts.lang] as typeof footer.de;
+  const formal = Boolean(opts.formal) && opts.lang === 'de';
+  const rawFirst = (opts.firstName || '').trim().split(/\s+/)[0];
+  const first = rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1);
+  const hello = formal ? f.helloFormal : f.hello;
+  const greeting = first
+    ? `${hello} ${first},`
+    : formal
+      ? f.helloAnonFormal
+      : f.helloAnon;
+  const autoText = formal ? f.autoFormal : f.auto;
   const p = (text: string) =>
     `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #475569;">${escapeHtml(text)}</p>`;
   const details = opts.details?.length
@@ -82,7 +95,7 @@ const buildNotificationEmail = (opts: {
             </tr>
             <tr>
               <td align="center" style="padding: 24px 40px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-                <p style="margin: 0 0 6px 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">${f.auto}</p>
+                <p style="margin: 0 0 6px 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">${autoText}</p>
                 <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">&copy; ${new Date().getFullYear()} Carenes. ${f.rights}</p>
               </td>
             </tr>
