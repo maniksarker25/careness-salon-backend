@@ -5,6 +5,7 @@ import { IDiscount } from './discount.interface';
 import Discount from './discount.model';
 import { Types } from 'mongoose';
 import Service from '../service/service.model';
+import { formatSalonDate } from '../../utilities/salonTime';
 
 const createDiscount = async (shopId: string, payload: IDiscount) => {
   const discount = await Discount.findOne({ shop: shopId });
@@ -55,7 +56,16 @@ const getDiscount = async (shopId: string) => {
     ) as any;
   }
 
-  return discount;
+  // schedule status by salon calendar day (end date is inclusive)
+  const today = formatSalonDate();
+  const status =
+    formatSalonDate(discount.discountEndDate) < today
+      ? 'expired'
+      : formatSalonDate(discount.discountStartDate) > today
+        ? 'scheduled'
+        : 'active';
+
+  return { ...discount.toObject(), status };
 };
 const updateDiscount = async (shopId: string, payload: Partial<IDiscount>) => {
   const discount = await Discount.findOne({ shop: shopId });

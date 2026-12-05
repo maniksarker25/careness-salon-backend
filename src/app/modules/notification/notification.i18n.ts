@@ -35,14 +35,14 @@ const de: Dict = {
   }),
   BOOKING_CONFIRMED: (v) => ({
     title: 'Buchung bestätigt',
-    body: `Dein Termin bei ${v.shop} am ${v.date} um ${v.time} Uhr ist bestätigt.`,
+    body: `Ihr Termin bei ${v.shop} am ${v.date} um ${v.time} Uhr ist bestätigt.`,
   }),
   REMINDER_24H: (v) => ({
-    title: 'Erinnerung an deinen Termin',
-    body: `Morgen um ${v.time} Uhr hast du einen Termin bei ${v.shop} (${v.service}).`,
+    title: 'Erinnerung an Ihren Termin',
+    body: `Morgen um ${v.time} Uhr haben Sie einen Termin bei ${v.shop} (${v.service}).`,
   }),
   REMINDER_2H: (v) => ({
-    title: 'Dein Termin beginnt bald',
+    title: 'Ihr Termin beginnt bald',
     body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.`,
   }),
   DAILY_AGENDA: (v) => ({
@@ -85,18 +85,18 @@ const de: Dict = {
     body: `${v.actor} hat die Anfrage zurückgezogen. Der Termin am ${v.date} um ${v.time} Uhr bleibt bestehen.`,
   }),
   REVIEW_REQUEST: (v) => ({
-    title: v.followUp ? 'Deine Meinung zählt' : 'Wie war dein Termin?',
+    title: v.followUp ? 'Ihre Meinung zählt' : 'Wie war Ihr Termin?',
     body: v.followUp
-      ? `Erzähle anderen, wie dein Termin bei ${v.shop} war – eine kurze Bewertung reicht.`
-      : `Bewerte deinen Besuch bei ${v.shop}. Das dauert nur eine Minute.`,
+      ? `Erzählen Sie anderen, wie Ihr Termin bei ${v.shop} war – eine kurze Bewertung reicht.`
+      : `Bewerten Sie Ihren Besuch bei ${v.shop}. Das dauert nur eine Minute.`,
   }),
   PAYMENT_SUCCEEDED: (v) => ({
     title: 'Zahlung erfolgreich',
-    body: `Deine Zahlung von ${v.amount} für den Termin bei ${v.shop} am ${v.date} war erfolgreich.`,
+    body: `Ihre Zahlung von ${v.amount} für den Termin bei ${v.shop} am ${v.date} war erfolgreich.`,
   }),
   PAYMENT_FAILED: (v) => ({
     title: 'Zahlung fehlgeschlagen',
-    body: `Deine Zahlung${v.amount ? ` von ${v.amount}` : ''} für den Termin bei ${v.shop} konnte nicht abgeschlossen werden. Bitte versuche es erneut.`,
+    body: `Ihre Zahlung${v.amount ? ` von ${v.amount}` : ''} für den Termin bei ${v.shop} konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.`,
   }),
   PAYOUT_FAILED: () => ({
     title: 'Auszahlung fehlgeschlagen',

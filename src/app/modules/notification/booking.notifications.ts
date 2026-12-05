@@ -42,7 +42,7 @@ const copy = {
     policy:
       'Änderungen oder Stornierungen sind bis 2 Stunden vor Terminbeginn möglich.',
     legalHeading: 'Bedingungen und Widerruf',
-    confirmedIntro: 'Dein Termin ist bestätigt. Hier sind deine Buchungsdetails:',
+    confirmedIntro: 'Ihr Termin ist bestätigt. Hier sind Ihre Buchungsdetails:',
     calendar: 'Termin bei',
     receipt: 'Zahlungsbeleg',
   },

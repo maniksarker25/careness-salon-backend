@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import QueryBuilder from '../../builder/QueryBuilder';
+import { Types } from 'mongoose';
+import {
+  PAY_ON_SHOP_TXN_PREFIX,
+  PLATFORM_FEE_PERCENT,
+  payonShopChargePerBooking,
+} from '../../constant';
 import Booking from '../booking/booking.model';
 import BookingTransfer, {
   BOOKING_TRANSFER_STATUS,
@@ -8,7 +14,6 @@ import Customer from '../customer/customer.model';
 import Transaction from './transaction.model';
 
 // same share the platform keeps from online bookings (booking.service.ts)
-const PLATFORM_FEE_PERCENT = 5;
 
 const TYPE_KEYS: Record<string, string> = {
   Booking: 'BOOKING_PAYMENT',
@@ -37,18 +42,44 @@ const payoutStatusOf = (status?: string) => {
 /** Adds typeKey, direction, customerName, paymentMethod, platformFee, payoutStatus and bookingDate. */
 const enrichShopTransactions = async (shopId: string, items: any[]) => {
   const rows = items.map((t) => (t?.toObject ? t.toObject() : t));
-  // transactionId of a booking payment is the booking's Stripe payment intent
-  const intentIds = rows
-    .filter((t) => t.type === 'Booking' && t.transactionId)
-    .map((t) => t.transactionId);
-  const bookings = intentIds.length
-    ? await Booking.find({ paymentIntentId: { $in: intentIds } })
-        .select('paymentIntentId customerId walkInCustomerName startTime totalPrice')
-        .lean()
+  // A booking payment row references its booking exactly: pay-on-shop rows use
+  // `payonshop-<bookingId>`, online rows the booking's Stripe payment intent
+  // (older rows: checkout session id).
+  const bookingRows = rows.filter((t) => t.type === 'Booking');
+  const payOnShopBookingId = (t: any): string | null =>
+    typeof t.transactionId === 'string' && t.transactionId.startsWith(PAY_ON_SHOP_TXN_PREFIX)
+      ? t.transactionId.slice(PAY_ON_SHOP_TXN_PREFIX.length)
+      : null;
+  const payOnShopIds = bookingRows
+    .map(payOnShopBookingId)
+    .filter((id): id is string => !!id && Types.ObjectId.isValid(id));
+  const stripeIds = bookingRows
+    .filter((t) => !payOnShopBookingId(t))
+    .map((t) => t.transactionId)
+    .filter(Boolean);
+  const bookingFields =
+    'paymentIntentId checkoutSessionId customerId shopId walkInCustomerName startTime totalPrice paymentType';
+  const orFilters: any[] = [];
+  if (payOnShopIds.length) orFilters.push({ _id: { $in: payOnShopIds } });
+  if (stripeIds.length) {
+    orFilters.push({ paymentIntentId: { $in: stripeIds } });
+    orFilters.push({ checkoutSessionId: { $in: stripeIds } });
+  }
+  const bookings: any[] = orFilters.length
+    ? await Booking.find({ shopId, $or: orFilters }).select(bookingFields).lean()
     : [];
-  const bookingByIntent = new Map<string, any>(
-    bookings.map((b: any) => [b.paymentIntentId, b]),
-  );
+  const bookingById = new Map<string, any>();
+  const bookingByStripeId = new Map<string, any>();
+  bookings.forEach((b) => {
+    bookingById.set(String(b._id), b);
+    if (b.paymentIntentId) bookingByStripeId.set(b.paymentIntentId, b);
+    if (b.checkoutSessionId) bookingByStripeId.set(b.checkoutSessionId, b);
+  });
+  const bookingOf = (t: any) => {
+    const id = payOnShopBookingId(t);
+    return id ? bookingById.get(id) : bookingByStripeId.get(t.transactionId);
+  };
+
   const [customers, transfers] = await Promise.all([
     Customer.find({ _id: { $in: bookings.map((b: any) => b.customerId).filter(Boolean) } })
       .select('firstName lastName')
@@ -71,7 +102,7 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
       paymentMethod: t.paymentMethod === 'stripe' ? 'online' : t.paymentMethod,
     };
     if (typeKey === 'BOOKING_PAYMENT') {
-      const booking = bookingByIntent.get(t.transactionId);
+      const booking = bookingOf(t);
       if (booking) {
         const customer = customerById.get(String(booking.customerId));
         extra.customerName =
@@ -79,11 +110,17 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
           booking.walkInCustomerName ||
           undefined;
         extra.bookingDate = booking.startTime;
-        const transfer = transferByBooking.get(String(booking._id));
-        extra.platformFee = transfer
-          ? Math.round((booking.totalPrice * 100 - transfer.amountInCents)) / 100
-          : Math.round(booking.totalPrice * PLATFORM_FEE_PERCENT) / 100;
-        extra.payoutStatus = payoutStatusOf(transfer?.status);
+        if (payOnShopBookingId(t)) {
+          // collected on site: flat platform fee, no payout through the platform
+          extra.platformFee = payonShopChargePerBooking;
+          extra.payoutStatus = null;
+        } else {
+          const transfer = transferByBooking.get(String(booking._id));
+          extra.platformFee = transfer
+            ? Math.round(booking.totalPrice * 100 - transfer.amountInCents) / 100
+            : Math.round(booking.totalPrice * PLATFORM_FEE_PERCENT) / 100;
+          extra.payoutStatus = payoutStatusOf(transfer?.status);
+        }
       } else {
         extra.payoutStatus = null;
       }

@@ -52,7 +52,18 @@ const updateCustomerProfile = async (
     throw new AppError(httpStatus.NOT_FOUND, 'Customer not found');
   }
 
-  const result = await Customer.findByIdAndUpdate(profileId, payload, {
+  // optional fields sent empty are removed instead of stored as ''
+  const update: Record<string, unknown> = { ...payload };
+  const unset: Record<string, ''> = {};
+  for (const key of ['gender', 'age'] as const) {
+    if (update[key] === '') {
+      delete update[key];
+      unset[key] = '';
+    }
+  }
+  if (Object.keys(unset).length) update.$unset = unset;
+
+  const result = await Customer.findByIdAndUpdate(profileId, update, {
     new: true,
     runValidators: true,
   });

@@ -12,14 +12,11 @@ const footer = {
     helloAnon: 'Hello,',
   },
   de: {
-    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworte nicht direkt auf diese E-Mail.',
+    // German e-mails always use the formal address ("Sie")
+    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
     rights: 'Alle Rechte vorbehalten.',
-    hello: 'Hallo',
-    helloAnon: 'Hallo,',
-    // formal address (salon owners)
-    autoFormal: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
-    helloFormal: 'Guten Tag',
-    helloAnonFormal: 'Guten Tag,',
+    hello: 'Guten Tag',
+    helloAnon: 'Guten Tag,',
   },
 };
 
@@ -30,22 +27,16 @@ const buildNotificationEmail = (opts: {
   lang: EmailLang;
   title: string;
   firstName?: string;
-  formal?: boolean; // German "Sie" address and "Guten Tag" salutation
+  formal?: boolean; // kept for callers; German is always formal now
   paragraphs: string[]; // plain text, escaped here
   details?: Array<[string, string]>; // label / value rows, escaped here
   sections?: EmailSection[]; // separated blocks (policy, legal text), escaped here
 }): string => {
-  const f = footer[opts.lang] as typeof footer.de;
-  const formal = Boolean(opts.formal) && opts.lang === 'de';
+  const f = footer[opts.lang];
   const rawFirst = (opts.firstName || '').trim().split(/\s+/)[0];
   const first = rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1);
-  const hello = formal ? f.helloFormal : f.hello;
-  const greeting = first
-    ? `${hello} ${first},`
-    : formal
-      ? f.helloAnonFormal
-      : f.helloAnon;
-  const autoText = formal ? f.autoFormal : f.auto;
+  const greeting = first ? `${f.hello} ${first},` : f.helloAnon;
+  const autoText = f.auto;
   const p = (text: string) =>
     `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #475569;">${escapeHtml(text)}</p>`;
   const details = opts.details?.length

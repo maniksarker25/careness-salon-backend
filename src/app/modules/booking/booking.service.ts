@@ -36,7 +36,11 @@ import mongoose from 'mongoose';
 import Stripe from 'stripe';
 import QueryBuilder from '../../builder/QueryBuilder';
 import config from '../../config';
-import { payonShopChargePerBooking } from '../../constant';
+import {
+  PAY_ON_SHOP_TXN_PREFIX,
+  PLATFORM_FEE_PERCENT,
+  payonShopChargePerBooking,
+} from '../../constant';
 import { appEventEmitter } from '../../events/eventEmitter';
 import emitNewBookingNotification from '../../helper/emitNewBookingNotification';
 import { getStripeAccountReadiness } from '../../helper/isAccountReady';
@@ -74,7 +78,6 @@ const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 const toStripeAmount = (amount: number) => Math.round(amount * 100);
 const CHECKOUT_HOLD_MS = 5 * 60 * 1000;
 const CHECKOUT_SESSION_MAX_AGE_SECONDS = 30 * 60 + 60;
-const PLATFORM_FEE_PERCENT = 5;
 const ACTIVE_BOOKING_STATUSES = [
   ENUM_BOOKING_STATUS.PENDING,
   ENUM_BOOKING_STATUS.BOOKED,
@@ -1288,7 +1291,7 @@ const completePayOnShopBooking = async (
   // skip this (isNoShow = true).
   if (!isNoShow) {
     await Transaction.findOneAndUpdate(
-      { transactionId: `payonshop-${bookingId}` },
+      { transactionId: `${PAY_ON_SHOP_TXN_PREFIX}${bookingId}` },
       {
         senderEntityId: booking.customerId,
         senderEntityType: 'Customer',
@@ -1297,7 +1300,7 @@ const completePayOnShopBooking = async (
         amount: booking.totalPrice,
         type: 'Booking',
         paymentMethod: ENUM_PAYMENT_METHOD.PAY_ON_SHOP,
-        transactionId: `payonshop-${bookingId}`,
+        transactionId: `${PAY_ON_SHOP_TXN_PREFIX}${bookingId}`,
         status: 'success',
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },

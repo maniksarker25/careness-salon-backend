@@ -91,6 +91,20 @@ const createRescheduleRequest = async (
     payload.rescheduleDate,
     payload.rescheduleTime,
   );
+  if (Number.isNaN(startDate.getTime())) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Invalid reschedule date or time',
+      'RESCHEDULE_INVALID_SLOT',
+    );
+  }
+  if (startDate.getTime() === new Date(booking.startTime).getTime()) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'The selected time is the current appointment time',
+      'RESCHEDULE_SAME_TIME',
+    );
+  }
   assertNewSlotAllowed(startDate);
 
   const endDate = new Date(startDate);

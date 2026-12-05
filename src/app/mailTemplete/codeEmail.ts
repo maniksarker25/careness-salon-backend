@@ -24,10 +24,10 @@ const common = {
     rights: 'All rights reserved.',
   },
   de: {
-    hello: 'Hallo',
-    helloAnon: 'Hallo,',
+    hello: 'Guten Tag',
+    helloAnon: 'Guten Tag,',
     expires: 'Läuft in <strong>10 Minuten</strong> ab',
-    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworte nicht direkt auf diese E-Mail.',
+    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
     rights: 'Alle Rechte vorbehalten.',
   },
 };
@@ -56,12 +56,12 @@ export const emailCopy: Record<
       title: 'Konto aktivieren - Carenes',
       heading: 'Konto bestätigen',
       intro:
-        'vielen Dank für deine Registrierung bei <strong>Carenes</strong>. Um dein Konto zu aktivieren und Termine zu buchen, gib bitte diesen Bestätigungscode in der App ein:',
+        'vielen Dank für Ihre Registrierung bei <strong>Carenes</strong>. Um Ihr Konto zu aktivieren und Termine zu buchen, geben Sie bitte diesen Bestätigungscode in der App ein:',
       codeLabel: 'Bestätigungscode',
       instruction:
-        'Gib diesen Code innerhalb von 10 Minuten auf dem Aktivierungsbildschirm ein, um dein Konto zu bestätigen.',
+        'Geben Sie diesen Code innerhalb von 10 Minuten auf dem Aktivierungsbildschirm ein, um Ihr Konto zu bestätigen.',
       ignore:
-        'Falls du kein Konto bei Carenes erstellt hast, kannst du diese E-Mail einfach ignorieren.',
+        'Falls Sie kein Konto bei Carenes erstellt haben, können Sie diese E-Mail einfach ignorieren.',
     },
   },
   reset: {
@@ -84,12 +84,12 @@ export const emailCopy: Record<
       title: 'Passwort zurücksetzen - Carenes',
       heading: 'Passwort zurücksetzen',
       intro:
-        'wir haben eine Anfrage zum Zurücksetzen des Passworts für dein <strong>Carenes</strong>-Konto erhalten. Gib den folgenden Code in der App ein, um fortzufahren:',
+        'wir haben eine Anfrage zum Zurücksetzen des Passworts für Ihr <strong>Carenes</strong>-Konto erhalten. Geben Sie den folgenden Code in der App ein, um fortzufahren:',
       codeLabel: 'Code zum Zurücksetzen',
       instruction:
-        'Wenn du diese Änderung angefordert hast, gib den Code auf dem Bildschirm zum Zurücksetzen des Passworts ein.',
+        'Wenn Sie diese Änderung angefordert haben, geben Sie den Code auf dem Bildschirm zum Zurücksetzen des Passworts ein.',
       ignore:
-        'Falls du kein neues Passwort angefordert hast, kannst du diese E-Mail einfach ignorieren. Dein Passwort bleibt unverändert und dein Konto ist sicher.',
+        'Falls Sie kein neues Passwort angefordert haben, können Sie diese E-Mail einfach ignorieren. Ihr Passwort bleibt unverändert und Ihr Konto ist sicher.',
     },
   },
 };
