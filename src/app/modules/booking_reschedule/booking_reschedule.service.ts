@@ -84,7 +84,8 @@ const createRescheduleRequest = async (
   if (!booking) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  assertBookingCanBeModified(booking, 'reschedule');
+  const actor = userData.role === USER_ROLE.client ? 'client' : 'customer';
+  assertBookingCanBeModified(booking, 'reschedule', actor);
   if (getActiveRequest(booking)) throw pendingRequestExistsError();
 
   const startDate = toSalonDateTime(
@@ -105,7 +106,7 @@ const createRescheduleRequest = async (
       'RESCHEDULE_SAME_TIME',
     );
   }
-  assertNewSlotAllowed(startDate);
+  assertNewSlotAllowed(startDate, actor);
 
   const endDate = new Date(startDate);
   endDate.setMinutes(startDate.getMinutes() + booking.totalDuration);
@@ -177,7 +178,9 @@ export const acceptRescheduleCore = async (params: {
       'Only a booked appointment can be rescheduled',
     );
   }
-  assertNewSlotAllowed(newStart);
+  // the requester's time rules were checked when the request was made; on
+  // accepting, the new time only has to be in the future
+  assertNewSlotAllowed(newStart, 'client');
   const endDate = new Date(newStart.getTime() + booking.totalDuration * 60000);
 
   // Hours or bookings may have changed since the request was made.

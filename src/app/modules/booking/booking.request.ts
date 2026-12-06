@@ -6,10 +6,10 @@ import Notification from '../notification/notification.model';
 import { USER_ROLE } from '../user/user.constant';
 import Booking from './booking.model';
 import {
-  BOOKING_MODIFY_CUTOFF_MS,
   getActiveRequest,
   noPendingRequestError,
   pendingRequestExistsError,
+  requestExpiryFor,
   requestForbiddenError,
 } from './booking.utils';
 
@@ -86,7 +86,7 @@ export const createChangeRequest = async (params: {
           requestedStartTime: params.requestedStartTime,
           requestedEndTime: params.requestedEndTime,
           createdAt: now,
-          expiresAt: new Date(booking.startTime.getTime() - BOOKING_MODIFY_CUTOFF_MS),
+          expiresAt: requestExpiryFor(booking, type, requestedBy),
         },
       },
     },

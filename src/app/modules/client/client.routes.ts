@@ -64,6 +64,17 @@ router.get(
   auth(USER_ROLE.superAdmin, USER_ROLE.admin),
   ClientController.getShopDetails,
 );
+router.get(
+  '/settings',
+  auth(USER_ROLE.client),
+  ClientController.getShopSettings,
+);
+router.patch(
+  '/settings',
+  auth(USER_ROLE.client),
+  validateRequest(ClientValidations.updateShopSettingsValidationSchema),
+  ClientController.updateShopSettings,
+);
 router.get('/single-shop/:id', ClientController.getSingleShop);
 router.get(
   '/pay-on-shop-data',

@@ -32,6 +32,7 @@ export interface IClient {
   bankCity: string;
   paymentPreferences: (typeof ENUM_PAYMENT_PREFERENCES)[keyof typeof ENUM_PAYMENT_PREFERENCES];
   payOnShopChargeDueAmount: number;
+  showPayOnShopInTransactions?: boolean;
   status: 'active' | 'inactive';
   totalRating: number;
   totalRatingCount: number;

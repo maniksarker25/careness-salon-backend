@@ -8,6 +8,8 @@ import cron from 'node-cron';
 import AppError from '../../error/appError';
 import {
   assertBookingCanBeModified,
+  assertNewBookingStart,
+  BOOKING_MODIFY_CUTOFF_MS,
   assertRequestNotExpired,
   findSlotConflicts,
   getActiveRequest,
@@ -39,7 +41,6 @@ import config from '../../config';
 import {
   PAY_ON_SHOP_TXN_PREFIX,
   PLATFORM_FEE_PERCENT,
-  payonShopChargePerBooking,
 } from '../../constant';
 import { appEventEmitter } from '../../events/eventEmitter';
 import emitNewBookingNotification from '../../helper/emitNewBookingNotification';
@@ -240,6 +241,7 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
   // Create the start date as the correct UTC instant for this local (salon
   // timezone) date + time, so it matches the slots shown to the customer.
   const startDate = toSalonDateTime(date, startTime);
+  assertNewBookingStart(startDate, false);
 
   // Create the end date based on total duration
   const endDate = new Date(startDate);
@@ -327,12 +329,6 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
     return result;
   }
 
-  await Client.findByIdAndUpdate(
-    shopId,
-    { $inc: { payOnShopChargeDueAmount: payonShopChargePerBooking } },
-    { new: true, runValidators: true },
-  );
-
   await emitNewBookingNotification(result);
 
   return result;
@@ -352,6 +348,8 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     );
   }
 
+  // cheap time rule first (B-20: no online payment inside the 2h window)
+  assertNewBookingStart(toSalonDateTime(date, startTime), true);
   const readiness = await getStripeAccountReadiness(shop.stripAccountId);
   if (!readiness.ready) {
     throw new AppError(httpStatus.FORBIDDEN, readiness.message);
@@ -684,6 +682,58 @@ const withCustomerPhone = (booking: any) => {
   return plain;
 };
 
+/**
+ * B-20: per customer, how often they did not show up or cancelled a
+ * pay-at-salon booking at short notice at this salon.
+ */
+const customerStatsFor = async (shopId: string, customerIds: unknown[]) => {
+  const ids = [...new Set(customerIds.filter(Boolean).map(String))]
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+  const stats = new Map<string, { noShows: number; shortNoticeCancellations: number }>();
+  if (!ids.length) return stats;
+  const rows = await Booking.aggregate([
+    {
+      $match: {
+        shopId: new mongoose.Types.ObjectId(String(shopId)),
+        customerId: { $in: ids },
+        $or: [{ isNoShow: true }, { isShortNoticeCancellation: true }],
+      },
+    },
+    {
+      $group: {
+        _id: '$customerId',
+        noShows: { $sum: { $cond: ['$isNoShow', 1, 0] } },
+        shortNoticeCancellations: {
+          $sum: { $cond: ['$isShortNoticeCancellation', 1, 0] },
+        },
+      },
+    },
+  ]);
+  rows.forEach((r: any) =>
+    stats.set(String(r._id), {
+      noShows: r.noShows,
+      shortNoticeCancellations: r.shortNoticeCancellations,
+    }),
+  );
+  return stats;
+};
+
+const withCustomerStats = (
+  booking: any,
+  stats: Map<string, { noShows: number; shortNoticeCancellations: number }>,
+) => {
+  const customerId = booking?.customerId?._id || booking?.customerId;
+  if (!customerId) return booking;
+  return {
+    ...booking,
+    customerStats: stats.get(String(customerId)) || {
+      noShows: 0,
+      shortNoticeCancellations: 0,
+    },
+  };
+};
+
 // get single booking
 const getSingleBooking = async (id: string, userData: JwtPayload) => {
   const partyFilter =
@@ -707,7 +757,11 @@ const getSingleBooking = async (id: string, userData: JwtPayload) => {
   if (!result) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  return userData?.role === USER_ROLE.client ? withCustomerPhone(result) : result;
+  if (userData?.role !== USER_ROLE.client) return result;
+  const stats = await customerStatsFor(String(userData.profileId), [
+    (result.customerId as any)?._id,
+  ]);
+  return withCustomerStats(withCustomerPhone(result), stats);
 };
 
 // cancel reschedule request
@@ -732,14 +786,15 @@ const createCancelBookingRequest = async (
   if (!booking) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  assertBookingCanBeModified(booking, 'cancel');
+  const actor = userData.role === USER_ROLE.client ? 'client' : 'customer';
+  assertBookingCanBeModified(booking, 'cancel', actor);
   if (getActiveRequest(booking)) throw pendingRequestExistsError();
 
   // Opens the request and notifies the other side
   return createChangeRequest({
     booking,
     type: 'cancel',
-    requestedBy: userData.role === USER_ROLE.client ? 'client' : 'customer',
+    requestedBy: actor,
   });
 };
 
@@ -884,6 +939,22 @@ const acceptCancelCore = async (params: {
     );
   }
   const request = booking.pendingRequest;
+  // B-20: a customer cancelling a pay-at-salon booking inside the 2 hour
+  // window is allowed but recorded, like no-shows, for the salon to see.
+  const requestedByCustomer = request?.requestedBy
+    ? request.requestedBy === 'customer'
+    : userData.role === USER_ROLE.client;
+  const requestedAt = new Date(request?.createdAt || requestCreatedAt).getTime();
+  if (
+    requestedByCustomer &&
+    booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP &&
+    new Date(booking.startTime).getTime() - requestedAt < BOOKING_MODIFY_CUTOFF_MS
+  ) {
+    await Booking.updateOne(
+      { _id: booking._id },
+      { $set: { isShortNoticeCancellation: true } },
+    );
+  }
   await settleRequestNotification(
     request,
     params.notificationId,
@@ -1033,7 +1104,12 @@ const getShopBookings = async (
     select: 'serviceName durationMinutes price',
   });
   const meta = await bookingQuery.countTotal();
-  const result = (await bookingQuery.modelQuery).map(withCustomerPhone);
+  const rows = (await bookingQuery.modelQuery).map(withCustomerPhone);
+  const stats = await customerStatsFor(
+    shopId,
+    rows.map((b: any) => b?.customerId?._id || b?.customerId),
+  );
+  const result = rows.map((b: any) => withCustomerStats(b, stats));
 
   return {
     meta,
@@ -1071,10 +1147,9 @@ const getPayOnShopBookingHistory = async (
     Client.findById(shopId).select('payOnShopChargeDueAmount'),
   ]);
 
-  // Explains the "Total Payable Amount": a flat platform fee per pay-on-shop
-  // booking, accumulated in payOnShopChargeDueAmount until the shop pays it.
+  // Pay-at-salon bookings are free for the salon (B-18); kept for older apps.
   const summary = {
-    chargePerBooking: payonShopChargePerBooking,
+    chargePerBooking: 0,
     totalDueAmount: shop?.payOnShopChargeDueAmount ?? 0,
     currency: 'EUR',
   };
@@ -1185,7 +1260,9 @@ const markNoShow = async (shopId: string, id: string) => {
   const booking = await Booking.findOne({
     _id: id,
     shopId: shopId,
-    endTime: { $lt: currentTime },
+    status: ENUM_BOOKING_STATUS.BOOKED,
+    // B-20: the salon may mark a no-show as soon as the appointment started
+    startTime: { $lte: currentTime },
   });
   if (!booking) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');

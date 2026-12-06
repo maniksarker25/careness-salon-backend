@@ -3,6 +3,8 @@ import { NotificationEvent } from './notification.enum';
 export type NotifLang = 'de' | 'en';
 
 export type NotifVars = {
+  /** booking is paid at the salon: customers may cancel it any time (B-20) */
+  payOnShop?: boolean;
   service?: string;
   customer?: string;
   shop?: string;
@@ -43,7 +45,7 @@ const de: Dict = {
   }),
   REMINDER_2H: (v) => ({
     title: 'Ihr Termin beginnt bald',
-    body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.`,
+    body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'Eine Verschiebung ist ab jetzt nicht mehr möglich. Falls Sie nicht kommen können, stornieren Sie den Termin bitte in der App.' : 'Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.'}`,
   }),
   DAILY_AGENDA: (v) => ({
     title: 'Ihre Termine heute',
@@ -143,7 +145,7 @@ const en: Dict = {
   }),
   REMINDER_2H: (v) => ({
     title: 'Your appointment starts soon',
-    body: `In 2 hours at ${v.time}: ${v.shop}${v.address ? `, ${v.address}` : ''}. Changes and cancellations are no longer possible from now on.`,
+    body: `In 2 hours at ${v.time}: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'Rescheduling is no longer possible from now on. If you cannot make it, please cancel the appointment in the app.' : 'Changes and cancellations are no longer possible from now on.'}`,
   }),
   DAILY_AGENDA: (v) => ({
     title: 'Your appointments today',

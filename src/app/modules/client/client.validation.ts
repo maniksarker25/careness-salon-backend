@@ -120,7 +120,16 @@ const getNearbyShopValidationSchema = z.object({
     longitude: z.number({ required_error: 'Longitude is required' }),
   }),
 });
+const updateShopSettingsValidationSchema = z.object({
+  body: z
+    .object({
+      showPayOnShopInTransactions: z.boolean().optional(),
+    })
+    .strict(),
+});
+
 const ClientValidations = {
+  updateShopSettingsValidationSchema,
   registerClientValidationSchema,
   updateClientProfileValidationSchema,
   getNearbyShopValidationSchema,

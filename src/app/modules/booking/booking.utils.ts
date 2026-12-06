@@ -1,18 +1,48 @@
 import httpStatus from 'http-status';
 import mongoose from 'mongoose';
 import AppError from '../../error/appError';
-import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
+import { ENUM_BOOKING_STATUS, ENUM_PAYMENT_TYPE } from '../../utilities/enum';
 import Booking from './booking.model';
 
 export const BOOKING_MODIFY_CUTOFF_MS = 2 * 60 * 60 * 1000;
 
+export type BookingActor = 'customer' | 'client';
+
+type RuleBooking = { paymentType?: string; startTime: Date | string };
+
+const msUntilStart = (booking: { startTime: Date | string }) =>
+  new Date(booking.startTime).getTime() - Date.now();
+
 /**
- * A booking can be cancelled or rescheduled only while it is `booked` and
- * starts at least 2 hours from now.
+ * Client rules (B-20). The 2 hour limit protects the salon, so it only binds
+ * customers; the salon itself may cancel / reschedule any time before start.
+ *   canCancel     = pay at salon || startsIn >= 2h
+ *   canReschedule = startsIn >= 2h
+ */
+export const customerCanCancel = (booking: RuleBooking) =>
+  booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP ||
+  msUntilStart(booking) >= BOOKING_MODIFY_CUTOFF_MS;
+
+export const customerCanReschedule = (booking: RuleBooking) =>
+  msUntilStart(booking) >= BOOKING_MODIFY_CUTOFF_MS;
+
+/** Whether the 2 hour limit applies to this request. */
+export const isBoundByCutoff = (
+  booking: RuleBooking,
+  action: 'cancel' | 'reschedule',
+  actor: BookingActor,
+) =>
+  actor === 'customer' &&
+  !(action === 'cancel' && booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP);
+
+/**
+ * A change request needs a `booked` booking that has not started yet; for
+ * customers the B-20 time rules apply on top.
  */
 export const assertBookingCanBeModified = (
-  booking: { status?: string; startTime: Date | string },
+  booking: { status?: string; paymentType?: string; startTime: Date | string },
   action: 'cancel' | 'reschedule',
+  actor: BookingActor,
 ) => {
   if (booking.status !== ENUM_BOOKING_STATUS.BOOKED) {
     throw new AppError(
@@ -21,24 +51,53 @@ export const assertBookingCanBeModified = (
       'BOOKING_NOT_FOUND',
     );
   }
-  const msUntilStart = new Date(booking.startTime).getTime() - Date.now();
-  if (msUntilStart < BOOKING_MODIFY_CUTOFF_MS) {
-    throw action === 'cancel'
-      ? new AppError(
-          httpStatus.BAD_REQUEST,
-          'You can only send a cancellation request at least 2 hours before the booking start time.',
-          'BOOKING_CANCEL_TOO_LATE',
-        )
-      : new AppError(
-          httpStatus.BAD_REQUEST,
-          'You can only send a reschedule request at least 2 hours before the booking start time.',
-          'BOOKING_RESCHEDULE_TOO_LATE',
-        );
+  if (msUntilStart(booking) <= 0) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'This appointment has already started.',
+      'BOOKING_ALREADY_STARTED',
+    );
+  }
+  if (actor !== 'customer') return;
+  if (action === 'cancel' && !customerCanCancel(booking)) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Online-paid bookings can only be cancelled up to 2 hours before the booking start time.',
+      'BOOKING_CANCEL_TOO_LATE',
+    );
+  }
+  if (action === 'reschedule' && !customerCanReschedule(booking)) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'You can only send a reschedule request at least 2 hours before the booking start time.',
+      'BOOKING_RESCHEDULE_TOO_LATE',
+    );
   }
 };
 
-/** The requested new start must be in the future and at least 2 hours away. */
-export const assertNewSlotAllowed = (newStart: Date) => {
+/**
+ * When an open request lapses: requests bound by the 2 hour limit at the
+ * cutoff, the others (salon requests, pay-at-salon cancellations) at start.
+ */
+export const requestExpiryFor = (
+  booking: RuleBooking,
+  action: 'cancel' | 'reschedule',
+  actor: BookingActor,
+) => {
+  const start = new Date(booking.startTime).getTime();
+  return new Date(
+    isBoundByCutoff(booking, action, actor) ? start - BOOKING_MODIFY_CUTOFF_MS : start,
+  );
+};
+
+/**
+ * A new appointment time can never be in the past; customers must also pick
+ * a time at least 2 hours away. The salon may choose any future time.
+ */
+export const assertNewSlotAllowed = (
+  newStart: Date,
+  actor: BookingActor = 'customer',
+) => {
   const msFromNow = newStart.getTime() - Date.now();
   if (msFromNow <= 0) {
     throw new AppError(
@@ -47,11 +106,37 @@ export const assertNewSlotAllowed = (newStart: Date) => {
       'BOOKING_NEW_SLOT_IN_PAST',
     );
   }
-  if (msFromNow < BOOKING_MODIFY_CUTOFF_MS) {
+  if (actor === 'customer' && msFromNow < BOOKING_MODIFY_CUTOFF_MS) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       'The new time slot must be at least 2 hours from now.',
       'BOOKING_NEW_SLOT_TOO_SOON',
+    );
+  }
+};
+
+/**
+ * New bookings: never in the past (for anyone, the salon included). Online
+ * payment is not offered inside the 2 hour window (B-20); pay-at-salon and
+ * salon (walk-in) bookings may start any time from now.
+ */
+export const assertNewBookingStart = (start: Date, onlinePayment: boolean) => {
+  const msFromNow = start.getTime() - Date.now();
+  if (Number.isNaN(msFromNow)) {
+    throw new AppError(httpStatus.BAD_REQUEST, 'Invalid booking date or time', 'BOOKING_INVALID_SLOT');
+  }
+  if (msFromNow <= 0) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'The selected time is in the past.',
+      'BOOKING_SLOT_IN_PAST',
+    );
+  }
+  if (onlinePayment && msFromNow < BOOKING_MODIFY_CUTOFF_MS) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Online payment is only available for appointments at least 2 hours from now.',
+      'BOOKING_ONLINE_TOO_SOON',
     );
   }
 };

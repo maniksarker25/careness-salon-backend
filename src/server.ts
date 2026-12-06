@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import server from './app';
 import config from './app/config';
 import seedSuperAdmin from './app/DB';
+import { writeOffPayOnShopFees } from './app/modules/client/client.services';
 import { errorLogger, logger } from './app/shared/logger';
 import { initializeSocket } from './app/socket/socketManager';
 import './app/modules/notification/notification.listener';
@@ -31,6 +32,9 @@ async function main() {
       StripeWebhookEvent.createIndexes(),
     ]);
     logger.info('Booking transfer and notification indexes are ready');
+    await writeOffPayOnShopFees().catch((error) =>
+      errorLogger.error('Pay-on-shop fee write-off failed:', error),
+    );
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);

@@ -41,6 +41,8 @@ const copy = {
     policyHeading: 'Änderungen und Stornierung',
     policy:
       'Änderungen oder Stornierungen sind bis 2 Stunden vor Terminbeginn möglich.',
+    policyPayOnShop:
+      'Sie können diesen Termin jederzeit stornieren. Eine Verschiebung ist bis 2 Stunden vor Terminbeginn möglich.',
     legalHeading: 'Bedingungen und Widerruf',
     confirmedIntro: 'Ihr Termin ist bestätigt. Hier sind Ihre Buchungsdetails:',
     calendar: 'Termin bei',
@@ -62,6 +64,8 @@ const copy = {
     policyHeading: 'Changes and cancellation',
     policy:
       'Changes or cancellations are possible up to 2 hours before the appointment starts.',
+    policyPayOnShop:
+      'You can cancel this appointment at any time. Rescheduling is possible up to 2 hours before the appointment starts.',
     legalHeading: 'Terms and withdrawal',
     confirmedIntro: 'Your appointment is confirmed. Here are your booking details:',
     calendar: 'Appointment at',
@@ -139,6 +143,7 @@ export const bookingVars = (
   address: ctx.shop?.address || '',
   date: formatSalonDateForLang(start, lang),
   time: formatSalonTime(start),
+  payOnShop: ctx.booking?.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP,
 });
 
 /* The recipient's language is only known inside notify(), so the booking
@@ -257,7 +262,13 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
       const v = vars[lang];
       const title = renderNotification('BOOKING_CONFIRMED', lang, v).title;
       const sections: EmailSection[] = [
-        { heading: c.policyHeading, text: c.policy },
+        {
+          heading: c.policyHeading,
+          text:
+            ctx.booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP
+              ? c.policyPayOnShop
+              : c.policy,
+        },
       ];
       const legal = BOOKING_CONFIRMATION_LEGAL_TEXT[lang]?.trim();
       if (legal) sections.push({ heading: c.legalHeading, text: legal });

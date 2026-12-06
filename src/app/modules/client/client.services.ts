@@ -620,7 +620,47 @@ const deleteClient = async (id: string) => {
   return result;
 };
 
+// Salon settings the owner manages in the app.
+const SHOP_SETTINGS_FIELDS = 'showPayOnShopInTransactions';
+
+const getShopSettings = async (shopId: string) => {
+  const shop = await Client.findById(shopId).select(SHOP_SETTINGS_FIELDS).lean<{ showPayOnShopInTransactions?: boolean }>();
+  if (!shop) throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
+  return { showPayOnShopInTransactions: !!shop.showPayOnShopInTransactions };
+};
+
+const updateShopSettings = async (
+  shopId: string,
+  payload: { showPayOnShopInTransactions?: boolean },
+) => {
+  const shop = await Client.findByIdAndUpdate(
+    shopId,
+    { $set: payload },
+    { new: true, runValidators: true },
+  )
+    .select(SHOP_SETTINGS_FIELDS)
+    .lean<{ showPayOnShopInTransactions?: boolean }>();
+  if (!shop) throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
+  return { showPayOnShopInTransactions: !!shop.showPayOnShopInTransactions };
+};
+
+/**
+ * B-18: pay-at-salon bookings no longer cost the salon anything. Fees that
+ * were accumulated before are written off. Idempotent, runs on start-up.
+ */
+export const writeOffPayOnShopFees = async () => {
+  const result = await Client.updateMany(
+    { payOnShopChargeDueAmount: { $ne: 0 } },
+    { $set: { payOnShopChargeDueAmount: 0 } },
+  );
+  if (result.modifiedCount) {
+    console.log(`Pay-on-shop fees written off for ${result.modifiedCount} shop(s)`);
+  }
+};
+
 const ClientServices = {
+  getShopSettings,
+  updateShopSettings,
   updateClientProfile,
   getAllClientFromDB,
   updateClientStatus,

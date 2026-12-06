@@ -54,13 +54,16 @@ const handleAdminFeePaymentSuccess = async (
     return;
   }
 
-  await Client.findByIdAndUpdate(
-    shopId,
+  // never below 0: open fees were written off when the fee was dropped (B-18)
+  await Client.updateOne({ _id: shopId }, [
     {
-      $inc: { payOnShopChargeDueAmount: -amount },
+      $set: {
+        payOnShopChargeDueAmount: {
+          $max: [0, { $subtract: [{ $ifNull: ['$payOnShopChargeDueAmount', 0] }, amount] }],
+        },
+      },
     },
-    { new: true, runValidators: true },
-  );
+  ]);
   await Transaction.create({
     senderEntityId: shopId,
     senderEntityType: 'Client',

@@ -16,10 +16,12 @@ import {
 
 const createBooking = catchAsync(async (req, res) => {
 
-  console.log("payload", req.body);
   let customerId;
   if (req.user.role === USER_ROLE.customer) {
     customerId = req.user.profileId;
+  } else if (req.user.role === USER_ROLE.client) {
+    // a salon can only create (walk-in) bookings for its own shop
+    req.body.shopId = req.user.profileId;
   }
   const result = await BookingService.createBooking(
     // req.body.customerId,
@@ -36,7 +38,6 @@ const createBooking = catchAsync(async (req, res) => {
 });
 
 const getCustomerBookings = catchAsync(async (req, res) => {
-  console.log("payload", req.body);
   
   const result = await BookingService.getCustomerBookings(
     req.user.profileId,

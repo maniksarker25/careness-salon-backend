@@ -1,6 +1,5 @@
 export const maxDistanceForShop = 20000; // distance meter
 export const customerSpeed = 10; // meter per second
-export const payonShopChargePerBooking = 5;
 
 // Commission (percent) on online booking payments.
 export const PLATFORM_FEE_PERCENT = 5;

@@ -106,9 +106,24 @@ const updateClientStripeConnectionStatus = async (accountId: string) => {
 
 const handlePaymentSuccess = async (paymentIntent: Stripe.PaymentIntent) => {
   if (paymentIntent.metadata.purpose === ENUM_PAYMENT_PURPOSE.ADMIN_FEE) {
-    await Client.findByIdAndUpdate(paymentIntent.metadata.shopId, {
-      $inc: { payOnShopChargeDueAmount: -(paymentIntent.amount / 100) },
-    });
+    // never below 0: open fees were written off when the fee was dropped (B-18)
+    await Client.updateOne({ _id: paymentIntent.metadata.shopId }, [
+      {
+        $set: {
+          payOnShopChargeDueAmount: {
+            $max: [
+              0,
+              {
+                $subtract: [
+                  { $ifNull: ['$payOnShopChargeDueAmount', 0] },
+                  paymentIntent.amount / 100,
+                ],
+              },
+            ],
+          },
+        },
+      },
+    ]);
     const transactionData = {
       senderEntityId: paymentIntent.metadata.shopId,
       senderEntityType: 'Client',

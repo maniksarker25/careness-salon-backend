@@ -40,6 +40,7 @@ export interface IBooking {
   paymentIntentId: string;
   checkoutSessionId?: string;
   isNoShow?: boolean;
+  isShortNoticeCancellation?: boolean;
   slotHeld?: boolean;
   // walk-in customer entered by the shop (self-booking, no customer account)
   walkInCustomerName?: string;

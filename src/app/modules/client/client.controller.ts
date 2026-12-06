@@ -160,7 +160,32 @@ const deleteShop = catchAsync(async (req, res) => {
     data: result,
   });
 });
+const getShopSettings = catchAsync(async (req, res) => {
+  const result = await ClientServices.getShopSettings(req.user.profileId);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Shop settings retrieved successfully',
+    data: result,
+  });
+});
+
+const updateShopSettings = catchAsync(async (req, res) => {
+  const result = await ClientServices.updateShopSettings(
+    req.user.profileId,
+    req.body,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Shop settings updated successfully',
+    data: result,
+  });
+});
+
 const ClientController = {
+  getShopSettings,
+  updateShopSettings,
   updateClientProfile,
   getAllClient,
   updateClientStatus,

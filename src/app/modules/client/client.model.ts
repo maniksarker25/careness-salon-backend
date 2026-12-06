@@ -69,6 +69,9 @@ const clientSchema = new Schema<IClient>(
     branchCode: { type: String },
     bankCity: { type: String },
     payOnShopChargeDueAmount: { type: Number, default: 0 },
+    // B-12: salon chooses whether completed pay-at-salon bookings appear in
+    // its transaction log (off by default)
+    showPayOnShopInTransactions: { type: Boolean, default: false },
     address: {
       type: String,
       default: null,

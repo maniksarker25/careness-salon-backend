@@ -4,12 +4,12 @@ import { Types } from 'mongoose';
 import {
   PAY_ON_SHOP_TXN_PREFIX,
   PLATFORM_FEE_PERCENT,
-  payonShopChargePerBooking,
 } from '../../constant';
 import Booking from '../booking/booking.model';
 import BookingTransfer, {
   BOOKING_TRANSFER_STATUS,
 } from '../booking/bookingTransfer.model';
+import Client from '../client/client.model';
 import Customer from '../customer/customer.model';
 import Transaction from './transaction.model';
 
@@ -111,8 +111,8 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
           undefined;
         extra.bookingDate = booking.startTime;
         if (payOnShopBookingId(t)) {
-          // collected on site: flat platform fee, no payout through the platform
-          extra.platformFee = payonShopChargePerBooking;
+          // collected on site: free for the salon (B-18), no payout through the platform
+          extra.platformFee = 0;
           extra.payoutStatus = null;
         } else {
           const transfer = transferByBooking.get(String(booking._id));
@@ -165,9 +165,18 @@ const getClientTransaction = async (
   shopId: string,
   query: Record<string, unknown>,
 ) => {
+  // B-12: completed pay-at-salon bookings are listed only if the salon
+  // turned that on in its settings.
+  const shop = await Client.findById(shopId)
+    .select('showPayOnShopInTransactions')
+    .lean<{ showPayOnShopInTransactions?: boolean }>();
+  const hidePayOnShop = !shop?.showPayOnShopInTransactions;
   const transactionQuery = new QueryBuilder(
     Transaction.find({
       $or: [{ senderEntityId: shopId }, { receiverEntityId: shopId }],
+      ...(hidePayOnShop
+        ? { transactionId: { $not: new RegExp(`^${PAY_ON_SHOP_TXN_PREFIX}`) } }
+        : {}),
     })
       .populate({
         path: 'senderEntityId',
