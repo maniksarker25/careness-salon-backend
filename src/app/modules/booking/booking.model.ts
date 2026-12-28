@@ -103,6 +103,11 @@ const BookingSchema = new Schema<IBooking>(
     canceledAt: { type: Date },
     // user account that cancelled (salon-side log, Q7b)
     canceledByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+    // L-06: the customer / salon deleted its account. Free text is removed;
+    // bookings with money involved are kept until `retentionUntil` (§ 147 AO)
+    // and blocked from further processing.
+    personalDataErasedAt: { type: Date },
+    retentionUntil: { type: Date },
   },
   {
     timestamps: true,

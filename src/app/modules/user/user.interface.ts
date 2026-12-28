@@ -34,6 +34,7 @@ export interface TUser {
   codeExpireIn: Date;
   isActive: boolean;
   isDeleted: boolean;
+  lastDataExportAt?: Date;
   language?: 'de' | 'en';
   timezoneOffset?: number;
   notificationPreferences?: TNotificationPreferences;

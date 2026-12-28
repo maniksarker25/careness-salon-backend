@@ -3,6 +3,7 @@ import httpStatus from 'http-status';
 import catchAsync from '../../utilities/catchasync';
 import sendResponse from '../../utilities/sendResponse';
 import userServices from './user.services';
+import { deleteAccountData, sendAccountExport } from './accountData.service';
 
 const registerCustomer = catchAsync(async (req, res) => {
   const result = await userServices.registerCustomer(
@@ -104,12 +105,26 @@ const blockUnblockUser = catchAsync(async (req, res) => {
     data: result,
   });
 });
+// L-06 (Art. 17 GDPR): personal data erased, statutory records blocked
 const deleteAccount = catchAsync(async (req, res) => {
-  const result = await userServices.deleteAccount(req.user, req.body);
+  const result = await deleteAccountData(
+    { id: req.user.id, role: req.user.role },
+    req.body.password,
+  );
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: 'User account deleted successfully',
+    message: result.message,
+    data: result,
+  });
+});
+
+const exportAccountData = catchAsync(async (req, res) => {
+  const result = await sendAccountExport({ id: req.user.id, role: req.user.role });
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Your data export has been sent to your e-mail address.',
     data: result,
   });
 });
@@ -123,5 +138,6 @@ const userController = {
   resendVerifyCode,
   blockUnblockUser,
   deleteAccount,
+  exportAccountData,
 };
 export default userController;

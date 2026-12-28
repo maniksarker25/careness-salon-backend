@@ -67,5 +67,11 @@ router.patch(
   validateRequest(userValidations.deleteAccountValidationSchema),
   userControllers.deleteAccount,
 );
+// L-06 (Art. 15/20 GDPR): JSON export of all account data, sent by e-mail
+router.post(
+  '/export-data',
+  auth(USER_ROLE.customer, USER_ROLE.client),
+  userControllers.exportAccountData,
+);
 
 export const userRoutes = router;

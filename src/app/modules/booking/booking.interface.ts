@@ -59,4 +59,6 @@ export interface IBooking {
   cancelReason?: string;
   canceledAt?: Date;
   canceledByUserId?: Types.ObjectId;
+  personalDataErasedAt?: Date;
+  retentionUntil?: Date;
 }

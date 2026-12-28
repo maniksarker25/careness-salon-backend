@@ -67,6 +67,8 @@ const userSchema = new Schema<TUser>(
       type: Boolean,
       default: false,
     },
+    // L-06: last GDPR data export (simple rate limit)
+    lastDataExportAt: { type: Date },
     // captured from the app's Accept-Language / X-Timezone-Offset headers
     language: { type: String, enum: ['de', 'en'], default: 'de' },
     // minutes east of UTC; unset = Europe/Berlin
