@@ -13,6 +13,7 @@ import {
   reconcileFinancialOperation,
   retryFinancialOperation,
 } from './bookingFinancialOperation.service';
+import { createSalonRefund as createSalonRefundService } from './bookingPayment.service';
 
 const createBooking = catchAsync(async (req, res) => {
 
@@ -159,6 +160,34 @@ const markNoShow = catchAsync(async (req, res) => {
   });
 });
 
+const createSalonRefund = catchAsync(async (req, res) => {
+  const result = await createSalonRefundService(
+    { id: req.user.id, profileId: req.user.profileId },
+    req.params.id,
+    req.body,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Refund issued',
+    data: result,
+  });
+});
+
+const markPayOnShopBookingCanceled = catchAsync(async (req, res) => {
+  const result = await BookingService.markPayOnShopBookingCanceled(
+    req.user,
+    req.params.id,
+    req.body?.reason,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Booking marked as cancelled',
+    data: result,
+  });
+});
+
 const markAsComplete = catchAsync(async (req, res) => {
   const result = await BookingService.markAsComplete(req.user, req.params.id);
   sendResponse(res, {
@@ -261,6 +290,8 @@ const BookingController = {
   getPayOnShopBookingHistory,
   getSalesAndServiceData,
   markNoShow,
+  createSalonRefund,
+  markPayOnShopBookingCanceled,
   markAsComplete,
   getSingleBooking,
   getBookingTransferFailures,

@@ -10,6 +10,7 @@ import Booking from '../booking/booking.model';
 import Client from '../client/client.model';
 import Transaction from '../transaction/transaction.model';
 import { getStripeAccountReadiness } from '../../helper/isAccountReady';
+import { ensureManualPayoutSchedule } from '../booking/bookingPayment.service';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 const createConnectedAccountAndOnboardingLink = async (
@@ -39,12 +40,18 @@ const createConnectedAccountAndOnboardingLink = async (
         tos_acceptance: {
           service_agreement: 'recipient',
         },
+        // funds stay on the account until the 48h refund window has passed;
+        // the platform triggers the payouts (bookingPayment.service.ts)
+        settings: { payouts: { schedule: { interval: 'manual' } } },
       })
     ).id;
 
   const updatedClientProfile = await Client.findByIdAndUpdate(
     profileId,
-    { stripAccountId: accountId },
+    {
+      stripAccountId: accountId,
+      ...(client.stripAccountId ? {} : { stripeManualPayouts: true }),
+    },
     { new: true, runValidators: true },
   );
 
@@ -87,6 +94,8 @@ const updateClientStripeConnectionStatus = async (accountId: string) => {
         `No client found with Stripe account ID: ${accountId}`,
       );
     }
+    // keep the account on manual payouts (re-applied if it was changed)
+    await ensureManualPayoutSchedule(String(updatedClient._id), accountId);
 
     return {
       success: true,

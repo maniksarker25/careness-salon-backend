@@ -9,6 +9,10 @@ import Booking from '../booking/booking.model';
 import BookingTransfer, {
   BOOKING_TRANSFER_STATUS,
 } from '../booking/bookingTransfer.model';
+import BookingPayment, {
+  BOOKING_PAYMENT_STATUS,
+} from '../booking/bookingPayment.model';
+import BookingRefund from '../booking/bookingRefund.model';
 import Client from '../client/client.model';
 import Customer from '../customer/customer.model';
 import Transaction from './transaction.model';
@@ -39,6 +43,14 @@ const payoutStatusOf = (status?: string) => {
   return 'pending';
 };
 
+/** Destination charges: held (48h refund window) / released / paid out. */
+const payoutStatusOfPayment = (status?: string) => {
+  if (!status) return null;
+  if (status === BOOKING_PAYMENT_STATUS.PAID_OUT) return 'paid';
+  if (status === BOOKING_PAYMENT_STATUS.RELEASED) return 'released';
+  return 'held';
+};
+
 /** Adds typeKey, direction, customerName, paymentMethod, platformFee, payoutStatus and bookingDate. */
 const enrichShopTransactions = async (shopId: string, items: any[]) => {
   const rows = items.map((t) => (t?.toObject ? t.toObject() : t));
@@ -46,6 +58,18 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
   // `payonshop-<bookingId>`, online rows the booking's Stripe payment intent
   // (older rows: checkout session id).
   const bookingRows = rows.filter((t) => t.type === 'Booking');
+  // refund rows reference the Stripe refund; map them to their booking
+  const refundIds = rows
+    .filter((t) => t.type === 'Refund' && typeof t.transactionId === 'string')
+    .map((t) => t.transactionId);
+  const refundRecords: any[] = refundIds.length
+    ? await BookingRefund.find({ stripeRefundId: { $in: refundIds } })
+        .select('stripeRefundId bookingId reason')
+        .lean()
+    : [];
+  const refundByStripeId = new Map<string, any>(
+    refundRecords.map((r) => [r.stripeRefundId, r]),
+  );
   const payOnShopBookingId = (t: any): string | null =>
     typeof t.transactionId === 'string' && t.transactionId.startsWith(PAY_ON_SHOP_TXN_PREFIX)
       ? t.transactionId.slice(PAY_ON_SHOP_TXN_PREFIX.length)
@@ -61,6 +85,9 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
     'paymentIntentId checkoutSessionId customerId shopId walkInCustomerName startTime totalPrice paymentType';
   const orFilters: any[] = [];
   if (payOnShopIds.length) orFilters.push({ _id: { $in: payOnShopIds } });
+  if (refundRecords.length) {
+    orFilters.push({ _id: { $in: refundRecords.map((r) => r.bookingId) } });
+  }
   if (stripeIds.length) {
     orFilters.push({ paymentIntentId: { $in: stripeIds } });
     orFilters.push({ checkoutSessionId: { $in: stripeIds } });
@@ -80,14 +107,28 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
     return id ? bookingById.get(id) : bookingByStripeId.get(t.transactionId);
   };
 
-  const [customers, transfers] = await Promise.all([
+  const [customers, transfers, payments] = await Promise.all([
     Customer.find({ _id: { $in: bookings.map((b: any) => b.customerId).filter(Boolean) } })
       .select('firstName lastName')
       .lean(),
     BookingTransfer.find({ bookingId: { $in: bookings.map((b: any) => b._id) } })
       .select('bookingId status amountInCents')
       .lean(),
+    BookingPayment.find({ bookingId: { $in: bookings.map((b: any) => b._id) } })
+      .select('bookingId status applicationFeeCents releaseAt')
+      .lean(),
   ]);
+  const paymentByBooking = new Map<string, any>(
+    payments.map((p: any) => [String(p.bookingId), p]),
+  );
+  const customerNameOf = (booking: any) => {
+    const customer = customerById.get(String(booking.customerId));
+    return (
+      [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') ||
+      booking.walkInCustomerName ||
+      undefined
+    );
+  };
   const customerById = new Map<string, any>(customers.map((c: any) => [String(c._id), c]));
   const transferByBooking = new Map<string, any>(
     transfers.map((t: any) => [String(t.bookingId), t]),
@@ -110,10 +151,16 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
           booking.walkInCustomerName ||
           undefined;
         extra.bookingDate = booking.startTime;
+        const payment = paymentByBooking.get(String(booking._id));
         if (payOnShopBookingId(t)) {
           // collected on site: free for the salon (B-18), no payout through the platform
           extra.platformFee = 0;
           extra.payoutStatus = null;
+        } else if (payment) {
+          // destination charge: fee taken at payment, payout after the 48h window
+          extra.platformFee = payment.applicationFeeCents / 100;
+          extra.payoutStatus = payoutStatusOfPayment(payment.status);
+          extra.refundableUntil = payment.releaseAt || null;
         } else {
           const transfer = transferByBooking.get(String(booking._id));
           extra.platformFee = transfer
@@ -124,6 +171,15 @@ const enrichShopTransactions = async (shopId: string, items: any[]) => {
       } else {
         extra.payoutStatus = null;
       }
+    } else if (typeKey === 'REFUND') {
+      const refund = refundByStripeId.get(t.transactionId);
+      const booking = refund ? bookingById.get(String(refund.bookingId)) : undefined;
+      if (booking) {
+        extra.customerName = customerNameOf(booking);
+        extra.bookingDate = booking.startTime;
+        extra.refundReason = refund.reason;
+      }
+      extra.payoutStatus = null;
     } else if (typeKey === 'ADMIN_FEE_PAYMENT') {
       extra.platformFee = t.amount;
       extra.payoutStatus = null;

@@ -98,6 +98,9 @@ const clientSchema = new Schema<IClient>(
     isDeleted: { type: Boolean, default: false },
     stripAccountId: { type: String },
     isStripeConnected: { type: Boolean, default: false },
+    // set once the connected account runs on a manual payout schedule; only
+    // then are bookings charged as destination charges (held on the account)
+    stripeManualPayouts: { type: Boolean, default: false },
   },
   {
     timestamps: true,

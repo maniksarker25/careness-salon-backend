@@ -74,6 +74,20 @@ import {
 } from './bookingFinancialOperation.service';
 import { BOOKING_FINANCIAL_OPERATION_TYPE } from './bookingFinancialOperation.model';
 import { currentCustomerTermsVersion } from '../manage-web/termsSnapshot';
+import {
+  discardQueuedRefund,
+  ensureBookingPayment,
+  ensureManualPayoutSchedule,
+  lateCancelRefundCents,
+  paymentSummaryFor,
+  platformFeeCents,
+  processRefund,
+  queueRefund,
+  refundWindowEndFor,
+  scheduleRelease,
+} from './bookingPayment.service';
+import { BOOKING_REFUND_REASON } from './bookingRefund.model';
+import { notifyBookingMarkedCanceled } from '../notification/booking.notifications';
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
 const toStripeAmount = (amount: number) => Math.round(amount * 100);
@@ -349,7 +363,12 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     throw new AppError(httpStatus.FORBIDDEN, readiness.message);
   }
 
-  console.log('Stripe account readiness:', readiness);
+  // Destination charge (money held on the salon's account, 48h refund
+  // window) needs the account on manual payouts; otherwise fall back to the
+  // legacy separate charge + transfer so a booking is never blocked.
+  const useDestinationCharge =
+    shop.stripeManualPayouts ||
+    (await ensureManualPayoutSchedule(String(shop._id), shop.stripAccountId));
 
   const now = new Date();
 
@@ -468,14 +487,13 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
       totalPrice,
       totalDuration,
       slotHeld: true,
+      ...(useDestinationCharge ? { stripeChargeModel: 'destination' } : {}),
     },
     customerId,
   );
   if (!created) {
     throw slotTakenError();
   }
-
-  console.log('Booking created with ID:', result);
 
   const amountInCents = toStripeAmount(totalPrice);
   const { transferAmountInCents } = salonTransferAfterPlatformFee(amountInCents);
@@ -522,6 +540,13 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
           bookingId: result._id.toString(),
           paymentPurpose: ENUM_PAYMENT_PURPOSE.BOOKING,
         },
+        ...(useDestinationCharge
+          ? {
+              transfer_data: { destination: shop.stripAccountId },
+              application_fee_amount: platformFeeCents(amountInCents),
+              transfer_group: `booking-${result._id.toString()}`,
+            }
+          : {}),
       },
       expires_at:
         Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_MAX_AGE_SECONDS,
@@ -756,11 +781,15 @@ const getSingleBooking = async (id: string, userData: JwtPayload) => {
   if (!result) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  if (userData?.role !== USER_ROLE.client) return result;
+  // N-01: refunds, refund window and payout state of online bookings
+  const payment = await paymentSummaryFor(result);
+  if (userData?.role !== USER_ROLE.client) {
+    return { ...result.toJSON(), payment };
+  }
   const stats = await customerStatsFor(String(userData.profileId), [
     (result.customerId as any)?._id,
   ]);
-  return withCustomerStats(withCustomerPhone(result), stats);
+  return { ...withCustomerStats(withCustomerPhone(result), stats), payment };
 };
 
 // cancel reschedule request
@@ -882,6 +911,8 @@ const acceptCancelCore = async (params: {
 
   let refundAmountInCents = 0;
   let transferAmountInCents = 0;
+  let refundReason: (typeof BOOKING_REFUND_REASON)[keyof typeof BOOKING_REFUND_REASON] =
+    BOOKING_REFUND_REASON.CUSTOMER_CANCELLATION;
   if (booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE) {
     if (!booking.paymentIntentId) {
       throw new AppError(
@@ -893,20 +924,42 @@ const acceptCancelCore = async (params: {
       booking.paymentIntentId,
     );
     if (userData.role === USER_ROLE.customer) {
+      // the salon cancelled (customer accepted its request): full refund
       refundAmountInCents = chargedCents;
+      refundReason = BOOKING_REFUND_REASON.SALON_CANCELLATION;
     } else if (userData.role === USER_ROLE.client) {
-      // D-02: requested inside the free window -> full automatic refund.
-      // Later (only reachable via legacy requests) -> no automatic refund;
-      // the amount goes to the salon, without platform fee (cancelled
-      // bookings carry none), and the salon decides on any refund.
+      // customer cancellation, judged by when it was requested:
+      // >= 24h before start -> full refund; later -> 50/50, the salon keeps
+      // its half without platform fee (cancelled bookings carry none)
       const startTime = new Date(booking.startTime);
       const timeDifferenceInMs = startTime.getTime() - requestCreatedAt.getTime();
       if (timeDifferenceInMs >= BOOKING_MODIFY_CUTOFF_MS) {
         refundAmountInCents = chargedCents;
       } else {
-        transferAmountInCents = chargedCents;
+        refundAmountInCents = lateCancelRefundCents(chargedCents);
+        transferAmountInCents = chargedCents - refundAmountInCents;
+        refundReason = BOOKING_REFUND_REASON.LATE_CANCELLATION;
       }
     }
+  }
+
+  const request = booking.pendingRequest;
+  const canceledBy: 'customer' | 'client' =
+    request?.requestedBy || (userData.role === USER_ROLE.client ? 'customer' : 'client');
+
+  if (
+    booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE &&
+    booking.stripeChargeModel === 'destination'
+  ) {
+    // the money is on the salon account: refund against the charge, the
+    // salon keeps the rest (fee waived); nothing has to be transferred
+    await cancelDestinationBooking({
+      bookingId: booking._id,
+      refundCents: refundAmountInCents,
+      reason: refundReason,
+      canceledBy,
+    });
+    return finishCancellation({ ...params, request, canceledBy });
   }
 
   if (
@@ -931,6 +984,74 @@ const acceptCancelCore = async (params: {
   });
   await processBookingFinancialOperation(financialOperation._id.toString());
 
+  await Booking.updateOne(
+    { _id: booking._id, status: ENUM_BOOKING_STATUS.CANCELED },
+    { $set: { canceledBy, canceledAt: new Date() } },
+  );
+  return finishCancellation({ ...params, request, canceledBy });
+};
+
+/**
+ * Cancels a destination-charge booking: refund queued first (so it can never
+ * be lost), then the atomic status change, then the refund is executed.
+ */
+const cancelDestinationBooking = async (opts: {
+  bookingId: mongoose.Types.ObjectId;
+  refundCents: number;
+  reason: (typeof BOOKING_REFUND_REASON)[keyof typeof BOOKING_REFUND_REASON];
+  canceledBy: 'customer' | 'client' | 'system';
+  cancelReason?: string;
+}) => {
+  await ensureBookingPayment(opts.bookingId);
+  const refund =
+    opts.refundCents > 0
+      ? await queueRefund({
+          bookingId: opts.bookingId,
+          amountCents: opts.refundCents,
+          reason: opts.reason,
+          waiveRemainingFee: true,
+          initiatedBy: { role: 'system' },
+        })
+      : null;
+  const canceled = await Booking.findOneAndUpdate(
+    { _id: opts.bookingId, status: ENUM_BOOKING_STATUS.BOOKED },
+    {
+      $set: {
+        status: ENUM_BOOKING_STATUS.CANCELED,
+        slotHeld: false,
+        pendingRequest: null,
+        canceledBy: opts.canceledBy,
+        canceledAt: new Date(),
+        ...(opts.cancelReason ? { cancelReason: opts.cancelReason } : {}),
+      },
+    },
+    { new: true },
+  );
+  if (!canceled) {
+    if (refund) await discardQueuedRefund(refund._id);
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Booking status changed while accepting the cancellation request.',
+    );
+  }
+  await cancelBookingJobs(opts.bookingId).catch((error) =>
+    console.error('Failed to cancel booking reminders:', error),
+  );
+  // nothing is left to refund on a cancelled booking: release the salon share
+  await scheduleRelease(opts.bookingId, new Date());
+  if (refund) await processRefund(refund._id.toString());
+};
+
+/** Short-notice flag, request notification and the "cancel accepted" notices. */
+const finishCancellation = async (params: {
+  userData: JwtPayload;
+  booking: any;
+  requestCreatedAt: Date;
+  notificationId?: string;
+  request: any;
+  canceledBy: 'customer' | 'client';
+}) => {
+  const { userData, booking, requestCreatedAt, request } = params;
   const canceledBooking = await Booking.findById(booking._id);
   if (!canceledBooking || canceledBooking.status !== ENUM_BOOKING_STATUS.CANCELED) {
     throw new AppError(
@@ -938,16 +1059,11 @@ const acceptCancelCore = async (params: {
       'Booking status changed while accepting the cancellation request.',
     );
   }
-  const request = booking.pendingRequest;
-  // B-20: a customer cancelling a pay-at-salon booking inside the 24 hour
-  // window is allowed but recorded, like no-shows, for the salon to see.
-  const requestedByCustomer = request?.requestedBy
-    ? request.requestedBy === 'customer'
-    : userData.role === USER_ROLE.client;
+  // B-20: a customer cancelling inside the 24 hour window is allowed but
+  // recorded, like no-shows, for the salon to see.
   const requestedAt = new Date(request?.createdAt || requestCreatedAt).getTime();
   if (
-    requestedByCustomer &&
-    booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP &&
+    params.canceledBy === 'customer' &&
     new Date(booking.startTime).getTime() - requestedAt < BOOKING_MODIFY_CUTOFF_MS
   ) {
     await Booking.updateOne(
@@ -1275,14 +1391,12 @@ const markNoShow = async (shopId: string, id: string) => {
 
   // return result;
   if (booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE) {
-    result = await completeStripeBooking(id);
-    // the customer already paid online, so a no-show still counts as revenue;
-    // the flag is kept for reporting
-    result = await Booking.findByIdAndUpdate(
-      id,
-      { isNoShow: true },
-      { new: true },
-    );
+    // online no-show: 50/50 like a late cancellation (customer gets half
+    // back, the salon keeps half without platform fee)
+    result =
+      booking.stripeChargeModel === 'destination'
+        ? await completeDestinationBooking(id, { noShow: true })
+        : await completeLegacyStripeNoShow(id);
   } else if (booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP) {
     result = await completePayOnShopBooking(id, true);
   } else {
@@ -1387,6 +1501,91 @@ const completePayOnShopBooking = async (
   return result;
 };
 
+/**
+ * Destination charge: completing only changes the status and opens the 48h
+ * refund window (end of appointment + 48h); the payout follows automatically
+ * after it. A no-show refunds half right away, fee-free for the salon.
+ */
+const completeDestinationBooking = async (
+  bookingId: string,
+  opts: { noShow: boolean },
+) => {
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    status: ENUM_BOOKING_STATUS.BOOKED,
+  });
+  if (!booking) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  if (Date.now() < booking.startTime.getTime()) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Cannot complete booking before start time',
+    );
+  }
+  const payment = await ensureBookingPayment(booking._id);
+  const refund = opts.noShow
+    ? await queueRefund({
+        bookingId: booking._id,
+        amountCents: lateCancelRefundCents(payment.amountCents),
+        reason: BOOKING_REFUND_REASON.NO_SHOW,
+        waiveRemainingFee: true,
+        initiatedBy: { role: 'system' },
+      })
+    : null;
+  const completed = await Booking.findOneAndUpdate(
+    { _id: bookingId, status: ENUM_BOOKING_STATUS.BOOKED },
+    {
+      $set: {
+        status: ENUM_BOOKING_STATUS.COMPLETED,
+        slotHeld: false,
+        pendingRequest: null,
+        ...(opts.noShow ? { isNoShow: true } : {}),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!completed) {
+    if (refund) await discardQueuedRefund(refund._id);
+    throw new AppError(httpStatus.CONFLICT, 'Booking status has changed');
+  }
+  await scheduleRelease(booking._id, refundWindowEndFor(booking.endTime));
+  if (refund) await processRefund(refund._id.toString());
+  return completed;
+};
+
+/** Older online booking (separate charge): no-show = half refund + half transfer. */
+const completeLegacyStripeNoShow = async (bookingId: string) => {
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    status: ENUM_BOOKING_STATUS.BOOKED,
+  });
+  if (!booking) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  const shop = await Client.findById(booking.shopId).select('stripAccountId');
+  if (!shop?.stripAccountId || !booking.paymentIntentId) {
+    throw new AppError(
+      httpStatus.SERVICE_UNAVAILABLE,
+      'Salon Stripe account or booking payment is unavailable for transfer.',
+    );
+  }
+  const chargedCents = await getSucceededChargeInCents(booking.paymentIntentId);
+  const refundAmountInCents = lateCancelRefundCents(chargedCents);
+  const financialOperation = await claimBookingFinancialOperation({
+    bookingId: booking._id,
+    type: BOOKING_FINANCIAL_OPERATION_TYPE.COMPLETION,
+    sourcePaymentIntentId: booking.paymentIntentId,
+    destinationAccountId: shop.stripAccountId,
+    refundAmountInCents,
+    transferAmountInCents: chargedCents - refundAmountInCents,
+    currency: 'eur',
+  });
+  await Booking.updateOne({ _id: booking._id }, { $set: { isNoShow: true } });
+  await processBookingFinancialOperation(financialOperation._id.toString());
+  return Booking.findById(booking._id);
+};
+
 const completeStripeBooking = async (bookingId: string) => {
   const booking = await Booking.findOne({
     _id: bookingId,
@@ -1395,6 +1594,9 @@ const completeStripeBooking = async (bookingId: string) => {
 
   if (!booking) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  if (booking.stripeChargeModel === 'destination') {
+    return completeDestinationBooking(bookingId, { noShow: false });
   }
   // Compare current datetime with startTime
   const currentDateTime = new Date();
@@ -1561,7 +1763,74 @@ cron.schedule('*/15 * * * *', async () => {
   }
 });
 
+/**
+ * N-02: the salon marks a pay-at-salon booking as cancelled (no money passed
+ * through the platform, so nothing is refunded). Allowed until the booking is
+ * completed; the customer is informed.
+ */
+const markPayOnShopBookingCanceled = async (
+  userData: JwtPayload,
+  bookingId: string,
+  reason?: string,
+) => {
+  if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    shopId: userData.profileId,
+  });
+  if (!booking) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
+  }
+  if (booking.paymentType !== ENUM_PAYMENT_TYPE.PAY_ON_SHOP) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Only pay-at-salon bookings can be marked as cancelled.',
+      'BOOKING_MARK_CANCELED_NOT_ALLOWED',
+    );
+  }
+  const trimmedReason = reason?.trim() || undefined;
+  const canceled = await Booking.findOneAndUpdate(
+    { _id: bookingId, status: ENUM_BOOKING_STATUS.BOOKED },
+    {
+      $set: {
+        status: ENUM_BOOKING_STATUS.CANCELED,
+        slotHeld: false,
+        pendingRequest: null,
+        canceledBy: 'client',
+        canceledAt: new Date(),
+        ...(trimmedReason ? { cancelReason: trimmedReason } : {}),
+      },
+    },
+    { new: true },
+  );
+  if (!canceled) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Only booked appointments can be marked as cancelled.',
+      'BOOKING_MARK_CANCELED_NOT_ALLOWED',
+    );
+  }
+  await cancelBookingJobs(canceled._id).catch((error) =>
+    console.error('Failed to cancel booking reminders:', error),
+  );
+  if (booking.pendingRequest) {
+    await settleRequestNotification(booking.pendingRequest, undefined, 'expired').catch(
+      (error) => console.error('Failed to settle request notification:', error),
+    );
+  }
+  if (canceled.customerId) {
+    await notifyBookingMarkedCanceled({
+      bookingId: canceled._id.toString(),
+      reason: trimmedReason,
+    }).catch((error) => console.error('Mark-cancelled notification failed:', error));
+  }
+  return canceled;
+};
+
 const BookingService = {
+  markPayOnShopBookingCanceled,
   createBooking,
   getCustomerBookings,
   createCancelBookingRequest,

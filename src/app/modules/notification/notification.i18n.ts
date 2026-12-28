@@ -41,7 +41,7 @@ const de: Dict = {
   }),
   REMINDER_24H: (v) => ({
     title: 'Erinnerung an Ihren Termin',
-    body: `Morgen um ${v.time} Uhr haben Sie einen Termin bei ${v.shop} (${v.service}). Eine kostenfreie Stornierung oder Verschiebung ist ab jetzt nicht mehr möglich.${v.payOnShop ? ' Falls Sie nicht kommen können, sagen Sie den Termin bitte trotzdem in der App ab.' : ''}`,
+    body: `Morgen um ${v.time} Uhr haben Sie einen Termin bei ${v.shop} (${v.service}). Eine kostenfreie Stornierung oder Verschiebung ist ab jetzt nicht mehr möglich.${v.payOnShop ? ' Falls Sie nicht kommen können, sagen Sie den Termin bitte trotzdem in der App ab.' : ' Bei einer Stornierung ab jetzt werden 50 % des Betrags erstattet.'}`,
   }),
   REMINDER_2H: (v) => ({
     title: 'Ihr Termin beginnt bald',
@@ -128,6 +128,14 @@ const de: Dict = {
     title: 'Auszahlung veranlasst',
     body: `Eine Auszahlung von ${v.amount} wurde an Ihr Bankkonto veranlasst.`,
   }),
+  REFUND_ISSUED: (v) => ({
+    title: 'Erstattung veranlasst',
+    body: `${v.shop} hat Ihnen ${v.amount} für den Termin am ${v.date} erstattet. Der Betrag wird auf Ihr ursprüngliches Zahlungsmittel zurückgebucht; die Gutschrift kann einige Werktage dauern.`,
+  }),
+  BOOKING_MARKED_CANCELED: (v) => ({
+    title: 'Termin storniert',
+    body: `${v.shop} hat Ihren Termin am ${v.date} um ${v.time} Uhr als storniert markiert.${withReason('de', v.reason)}`,
+  }),
 };
 
 const en: Dict = {
@@ -141,7 +149,7 @@ const en: Dict = {
   }),
   REMINDER_24H: (v) => ({
     title: 'Appointment reminder',
-    body: `Tomorrow at ${v.time} you have an appointment at ${v.shop} (${v.service}). Free cancellation or rescheduling is no longer possible from now on.${v.payOnShop ? ' If you cannot make it, please still cancel the appointment in the app.' : ''}`,
+    body: `Tomorrow at ${v.time} you have an appointment at ${v.shop} (${v.service}). Free cancellation or rescheduling is no longer possible from now on.${v.payOnShop ? ' If you cannot make it, please still cancel the appointment in the app.' : ' If you cancel from now on, 50 % of the amount is refunded.'}`,
   }),
   REMINDER_2H: (v) => ({
     title: 'Your appointment starts soon',
@@ -227,6 +235,14 @@ const en: Dict = {
   PAYOUT_INITIATED: (v) => ({
     title: 'Payout initiated',
     body: `A payout of ${v.amount} has been initiated to your bank account.`,
+  }),
+  REFUND_ISSUED: (v) => ({
+    title: 'Refund issued',
+    body: `${v.shop} has refunded ${v.amount} for your appointment on ${v.date}. The amount goes back to your original payment method; it can take a few business days to appear.`,
+  }),
+  BOOKING_MARKED_CANCELED: (v) => ({
+    title: 'Appointment cancelled',
+    body: `${v.shop} has marked your appointment on ${v.date} at ${v.time} as cancelled.${withReason('en', v.reason)}`,
   }),
 };
 

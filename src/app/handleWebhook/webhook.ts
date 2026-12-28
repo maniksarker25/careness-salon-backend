@@ -22,6 +22,11 @@ import { USER_ROLE } from '../modules/user/user.constant';
 import { ENUM_BOOKING_STATUS } from '../utilities/enum';
 import { Types } from 'mongoose';
 import { notifyShopEvent } from '../modules/notification/booking.notifications';
+import {
+  flagUnknownRefunds,
+  markPaymentDispute,
+  markRefundFailedFromStripe,
+} from '../modules/booking/bookingPayment.service';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
@@ -187,8 +192,17 @@ const handleWebhook = async (req: Request, res: Response) => {
           { sourcePaymentIntentId: paymentIntentId },
           { $set: operationUpdate },
         );
+        // destination charges: an open dispute stops the release/payout
+        const disputedPaymentBooking = await markPaymentDispute(
+          paymentIntentId,
+          disputeStatus,
+        );
         const notifiedBookings = new Set<string>();
-        for (const record of [...transferRecords, ...operationRecords]) {
+        for (const record of [
+          ...transferRecords,
+          ...operationRecords,
+          ...(disputedPaymentBooking ? [{ bookingId: disputedPaymentBooking }] : []),
+        ]) {
           const bookingId = record.bookingId.toString();
           if (notifiedBookings.has(bookingId)) continue;
           notifiedBookings.add(bookingId);
@@ -226,6 +240,19 @@ const handleWebhook = async (req: Request, res: Response) => {
           payment_intent: paymentIntentId,
           limit: 100,
         });
+        // destination charges: a refund made outside the app blocks the payout
+        const flaggedBooking = await flagUnknownRefunds(paymentIntentId, refunds.data);
+        if (flaggedBooking) {
+          await notifyBookingFinancialIssue({
+            bookingId: flaggedBooking,
+            eventId: event.id,
+            title: 'Refund made outside the app',
+            message:
+              'Stripe reported a refund that was not made in the app. The salon payout for this booking is on hold until an admin reconciles it.',
+            type: ENUM_NOTIFICATION_TYPE.REFUND_FAILED,
+            meta: { paymentIntentId },
+          });
+        }
         for (const operation of operations) {
           const matchingRefund = refunds.data.find(
             (refund) =>
@@ -270,6 +297,10 @@ const handleWebhook = async (req: Request, res: Response) => {
             meta: { paymentIntentId },
           });
         }
+        break;
+      }
+      case 'charge.refund.updated': {
+        await markRefundFailedFromStripe(event.data.object as Stripe.Refund);
         break;
       }
       case 'transfer.reversed': {

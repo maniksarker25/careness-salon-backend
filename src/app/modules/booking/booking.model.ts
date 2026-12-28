@@ -92,6 +92,14 @@ const BookingSchema = new Schema<IBooking>(
     // period ends and knows the right lapses on full performance (CR-05).
     withdrawalWaiverAt: { type: Date },
     pendingRequest: { type: pendingRequestSchema, default: null },
+    // 'destination' = Stripe destination charge: money held on the salon's
+    // connected account, released 48h after the appointment (BookingPayment).
+    // Absent on older online bookings (separate charge + transfer).
+    stripeChargeModel: { type: String, enum: ['destination'] },
+    // who cancelled and why (salon "mark as cancelled", accepted requests)
+    canceledBy: { type: String, enum: ['customer', 'client', 'system'] },
+    cancelReason: { type: String, trim: true, maxlength: 500 },
+    canceledAt: { type: Date },
   },
   {
     timestamps: true,

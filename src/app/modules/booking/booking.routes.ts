@@ -5,7 +5,9 @@ import { USER_ROLE } from '../user/user.constant';
 import BookingController from './booking.controller';
 import {
   changeCancelRequestStatusValidationsSchema,
+  markCanceledValidationSchema,
   respondPendingRequestValidationSchema,
+  salonRefundValidationSchema,
 } from './booking.validation';
 
 const router = express.Router();
@@ -61,6 +63,18 @@ router.patch(
   '/mark-no-show/:id',
   auth(USER_ROLE.client),
   BookingController.markNoShow,
+);
+router.post(
+  '/:id/refunds',
+  auth(USER_ROLE.client),
+  validateRequest(salonRefundValidationSchema),
+  BookingController.createSalonRefund,
+);
+router.patch(
+  '/:id/mark-canceled',
+  auth(USER_ROLE.client),
+  validateRequest(markCanceledValidationSchema),
+  BookingController.markPayOnShopBookingCanceled,
 );
 router.patch(
   '/mark-as-complete/:id',

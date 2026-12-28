@@ -22,6 +22,15 @@ export const LEGAL_CANCELLATION = {
   text: 'Sie können diesen Termin bis 24 Stunden vor Beginn kostenfrei stornieren oder verschieben. Danach bleibt der volle Betrag gegenüber dem Salon geschuldet.',
 };
 
+/**
+ * Online-paid bookings (client e-mail 28 Dec 2026: 50/50 for late
+ * cancellations and no-shows). Wording to be confirmed by the client.
+ */
+export const LEGAL_CANCELLATION_ONLINE = {
+  heading: 'Stornierung',
+  text: 'Sie können diesen Termin bis 24 Stunden vor Beginn kostenfrei stornieren oder verschieben; der Betrag wird vollständig erstattet. Bei einer späteren Stornierung oder wenn Sie nicht erscheinen, werden Ihnen 50 % des Betrags erstattet. Sagt der Salon den Termin ab, erhalten Sie den vollen Betrag zurück.',
+};
+
 /** Q1 / R-01: no VAT anywhere; this sentence instead. */
 export const LEGAL_VAT = {
   heading: 'Umsatzsteuer',

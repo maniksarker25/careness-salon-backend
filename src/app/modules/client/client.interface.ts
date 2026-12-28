@@ -41,6 +41,7 @@ export interface IClient {
   isProfileCompleted: boolean;
   stripAccountId: string;
   isStripeConnected: boolean;
+  stripeManualPayouts?: boolean;
 }
 
 export type TUpdateClientProfilePayload = Omit<

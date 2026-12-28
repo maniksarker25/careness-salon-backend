@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   LEGAL_CANCELLATION,
+  LEGAL_CANCELLATION_ONLINE,
   LEGAL_CONTRACT_PARTNER,
   LEGAL_NOTICE_HEADING,
   LEGAL_TERMS_HEADING,
@@ -53,7 +54,7 @@ const copy = {
     onShop: 'Zahlung vor Ort im Salon',
     policyHeading: 'Stornierung und Änderung',
     policy:
-      'Bis 24 Stunden vor Beginn können Sie kostenfrei stornieren oder verschieben; der Betrag wird automatisch vollständig erstattet. Danach erfolgt keine automatische Erstattung – über eine Erstattung entscheidet der Salon.',
+      'Bis 24 Stunden vor Beginn können Sie kostenfrei stornieren oder verschieben; der Betrag wird automatisch vollständig erstattet. Bei späterer Stornierung oder Nichterscheinen werden 50 % des Betrags erstattet.',
     policyPayOnShop:
       'Bis 24 Stunden vor Beginn können Sie kostenfrei stornieren oder verschieben. Bei späterer Stornierung oder Nichterscheinen schulden Sie dem Salon gemäß AGB den vollen Betrag.',
     broker:
@@ -82,7 +83,7 @@ const copy = {
     onShop: 'Pay at the salon',
     policyHeading: 'Cancellation and changes',
     policy:
-      'You can cancel or reschedule free of charge up to 24 hours before the start; the amount is refunded in full automatically. After that there is no automatic refund – the salon decides on any refund.',
+      'You can cancel or reschedule free of charge up to 24 hours before the start; the amount is refunded in full automatically. If you cancel later or do not show up, 50 % of the amount is refunded.',
     policyPayOnShop:
       'You can cancel or reschedule free of charge up to 24 hours before the start. If you cancel later or do not show up, you owe the salon the full amount under the terms and conditions.',
     broker:
@@ -306,7 +307,7 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
         { title: true, text: LEGAL_NOTICE_HEADING },
         LEGAL_CONTRACT_PARTNER,
         LEGAL_WITHDRAWAL,
-        LEGAL_CANCELLATION,
+        isPayOnShop ? LEGAL_CANCELLATION : LEGAL_CANCELLATION_ONLINE,
         LEGAL_VAT,
       ];
       if (terms) {
@@ -501,6 +502,84 @@ export const notifyPayment = async (opts: {
             ...(v.amount ? ([[c.total, v.amount]] as Array<[string, string]>) : []),
           ],
         }),
+      };
+    },
+  } as NotifyInput);
+};
+
+/** Customer: money was refunded to the original payment (salon refund, cancellation, no-show). */
+export const notifyRefundIssued = async (opts: {
+  bookingId: any;
+  amount: number; // EUR
+  refundId: string;
+}) => {
+  const ctx = await loadBookingContext(opts.bookingId);
+  if (!ctx || !ctx.booking.customerId) return;
+  const vars = byLang((lang) => ({
+    ...bookingVars(ctx, lang),
+    amount: formatEuro(opts.amount, lang),
+  }));
+  await notify({
+    type: 'REFUND_ISSUED',
+    category: 'bookings',
+    recipient: customerRef(ctx),
+    dedupeKey: `booking_${ctx.bookingId}_refund_${opts.refundId}`,
+    bookingId: ctx.bookingId,
+    image: shopImage(ctx),
+    entity: 'PAYMENT',
+    varsByLang: vars,
+    pushPolicy: 'always',
+    emailPolicy: 'always',
+    email: ({ lang, firstName }) => {
+      const { title, body } = renderNotification('REFUND_ISSUED', lang, vars[lang]);
+      const v = vars[lang];
+      const c = copy[lang];
+      return {
+        subject: title,
+        html: buildNotificationEmail({
+          lang,
+          title,
+          firstName,
+          paragraphs: [body],
+          details: [
+            [c.reference, bookingReference(ctx.bookingId)],
+            [c.shop, [v.shop, v.address].filter(Boolean).join(', ')],
+            [c.date, v.date || ''],
+            [c.total, v.amount || ''],
+          ],
+        }),
+      };
+    },
+  } as NotifyInput);
+};
+
+/** Customer: the salon marked a pay-at-salon booking as cancelled. */
+export const notifyBookingMarkedCanceled = async (opts: {
+  bookingId: any;
+  reason?: string;
+}) => {
+  const ctx = await loadBookingContext(opts.bookingId);
+  if (!ctx || !ctx.booking.customerId) return;
+  const vars = byLang((lang) => ({
+    ...bookingVars(ctx, lang),
+    reason: opts.reason,
+  }));
+  await notify({
+    type: 'BOOKING_MARKED_CANCELED',
+    category: 'bookings',
+    recipient: customerRef(ctx),
+    dedupeKey: `booking_${ctx.bookingId}_marked_canceled`,
+    bookingId: ctx.bookingId,
+    image: shopImage(ctx),
+    entity: 'BOOKING',
+    varsByLang: vars,
+    pushPolicy: 'always',
+    emailPolicy: 'always',
+    email: ({ lang, firstName }) => {
+      const { title, body } = renderNotification('BOOKING_MARKED_CANCELED', lang, vars[lang]);
+      return {
+        subject: title,
+        html: buildNotificationEmail({ lang, title, firstName, paragraphs: [body] }),
       };
     },
   } as NotifyInput);

@@ -14,6 +14,7 @@ import Transaction from '../modules/transaction/transaction.model';
 import Booking from '../modules/booking/booking.model';
 import emitNewBookingNotification from '../helper/emitNewBookingNotification';
 import { notifyPayment } from '../modules/notification/booking.notifications';
+import { ensureBookingPayment } from '../modules/booking/bookingPayment.service';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
@@ -79,11 +80,19 @@ const refundUnclaimedBookingPayment = async (
   bookingId: string,
 ) => {
   try {
+    // destination charge: take the money back from the salon account too
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const isDestinationCharge = Boolean(paymentIntent.transfer_data?.destination);
     await stripe.refunds.create(
       {
         payment_intent: paymentIntentId,
+        ...(isDestinationCharge
+          ? { reverse_transfer: true, refund_application_fee: true }
+          : {}),
         metadata: {
           bookingId,
+          // marks the refund as made by the platform (not a manual one)
+          bookingRefundId: `hold-expired-${paymentIntentId}`,
           reason: 'booking-hold-expired',
         },
       },
@@ -157,6 +166,12 @@ const handleBookingPaymentSuccess = async (
   }
 
   await recordBookingTransaction(updatedBooking, transactionId, amount);
+  if (updatedBooking.stripeChargeModel === 'destination') {
+    // ledger row for the 48h refund window; recreated lazily if this fails
+    await ensureBookingPayment(updatedBooking._id).catch((error) =>
+      console.error('Booking payment ledger entry failed:', error),
+    );
+  }
   await emitNewBookingNotification(updatedBooking);
   try {
     await notifyPayment({

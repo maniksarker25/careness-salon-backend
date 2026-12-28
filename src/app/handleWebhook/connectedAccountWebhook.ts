@@ -12,6 +12,7 @@ import {
 } from '../modules/notification/notification.enum';
 import { USER_ROLE } from '../modules/user/user.constant';
 import { processStripeWebhookEvent } from '../modules/stripe/stripeWebhookEvent.service';
+import { syncPayoutFromStripe } from '../modules/booking/bookingPayment.service';
 
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
@@ -37,7 +38,14 @@ const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
         }
         break;
       }
+      case 'payout.paid':
+      case 'payout.canceled':
+      case 'payout.updated': {
+        await syncPayoutFromStripe(event.data.object as Stripe.Payout);
+        break;
+      }
       case 'payout.created': {
+        await syncPayoutFromStripe(event.data.object as Stripe.Payout);
         const accountId = event.account;
         if (!accountId) break;
         const shop = await Client.findOne({ stripAccountId: accountId }).select(
@@ -55,6 +63,7 @@ const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
         break;
       }
       case 'payout.failed': {
+        await syncPayoutFromStripe(event.data.object as Stripe.Payout);
         const accountId = event.account;
         if (!accountId) {
           throw new Error('Connected account ID is missing from payout event');

@@ -1,7 +1,7 @@
 import httpStatus from 'http-status';
 import mongoose from 'mongoose';
 import AppError from '../../error/appError';
-import { ENUM_BOOKING_STATUS, ENUM_PAYMENT_TYPE } from '../../utilities/enum';
+import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
 import Booking from './booking.model';
 
 /** Free cancellation / rescheduling window for customers (Build 13 R-02). */
@@ -21,29 +21,30 @@ const msUntilStart = (booking: { startTime: Date | string }) =>
   new Date(booking.startTime).getTime() - Date.now();
 
 /**
- * Customer rules (B-20, window 24h since Build 13). The window protects the
- * salon, so it only binds customers; the salon itself may cancel / reschedule
- * any time before start.
- *   canCancel     = pay at salon || startsIn >= 24h
+ * Customer rules (window 24h since Build 13). The window protects the salon,
+ * so it only binds customers; the salon itself may cancel / reschedule any
+ * time before start.
+ *   canCancel     = until the appointment starts
  *   canReschedule = startsIn >= 24h
- * A late pay-at-salon cancellation stays possible (it frees the slot) but is
- * recorded as short-notice; the amount is owed to the salon under the T&C.
+ * A cancellation requested inside the 24h window is recorded as short-notice;
+ * online-paid: 50 % is refunded, the salon keeps 50 % (client 28 Dec 2026);
+ * pay at salon: the amount is owed to the salon under the T&C.
  */
-export const customerCanCancel = (booking: RuleBooking) =>
-  booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP ||
-  msUntilStart(booking) >= BOOKING_MODIFY_CUTOFF_MS;
+export const customerCanCancel = (booking: RuleBooking) => msUntilStart(booking) > 0;
+
+/** A customer cancellation requested now would be a late one (50/50 if online). */
+export const isLateCancellation = (booking: RuleBooking) =>
+  msUntilStart(booking) < BOOKING_MODIFY_CUTOFF_MS;
 
 export const customerCanReschedule = (booking: RuleBooking) =>
   msUntilStart(booking) >= BOOKING_MODIFY_CUTOFF_MS;
 
 /** Whether the 24 hour window applies to this request. */
 export const isBoundByCutoff = (
-  booking: RuleBooking,
+  _booking: RuleBooking,
   action: 'cancel' | 'reschedule',
   actor: BookingActor,
-) =>
-  actor === 'customer' &&
-  !(action === 'cancel' && booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP);
+) => actor === 'customer' && action === 'reschedule';
 
 /**
  * A change request needs a `booked` booking that has not started yet; for
@@ -72,7 +73,7 @@ export const assertBookingCanBeModified = (
   if (action === 'cancel' && !customerCanCancel(booking)) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
-      'Online-paid bookings can only be cancelled up to 24 hours before the booking start time.',
+      'This appointment has already started.',
       'BOOKING_CANCEL_TOO_LATE',
     );
   }
@@ -86,8 +87,8 @@ export const assertBookingCanBeModified = (
 };
 
 /**
- * When an open request lapses: requests bound by the 24 hour window at the
- * cutoff, the others (salon requests, pay-at-salon cancellations) at start.
+ * When an open request lapses: customer reschedule requests at the 24 hour
+ * cutoff, everything else (cancellations, salon requests) at start.
  */
 export const requestExpiryFor = (
   booking: RuleBooking,

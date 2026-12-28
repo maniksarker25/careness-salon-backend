@@ -51,4 +51,10 @@ export interface IBooking {
   withdrawalWaiverAt?: Date;
   note?: string;
   pendingRequest?: IPendingRequest | null;
+  // 'destination': paid as a Stripe destination charge (BookingPayment
+  // ledger, 48h refund window). Absent: legacy separate charge + transfer.
+  stripeChargeModel?: 'destination';
+  canceledBy?: 'customer' | 'client' | 'system';
+  cancelReason?: string;
+  canceledAt?: Date;
 }

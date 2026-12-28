@@ -17,6 +17,10 @@ import BookingTransfer from './app/modules/booking/bookingTransfer.model';
 import BookingFinancialOperation from './app/modules/booking/bookingFinancialOperation.model';
 import Notification from './app/modules/notification/notification.model';
 import StripeWebhookEvent from './app/modules/stripe/stripeWebhookEvent.model';
+import BookingPayment from './app/modules/booking/bookingPayment.model';
+import BookingRefund from './app/modules/booking/bookingRefund.model';
+import SalonPayout from './app/modules/booking/salonPayout.model';
+import { ensureManualPayoutsForAllSalons } from './app/modules/booking/bookingPayment.service';
 
 let myServer: HTTPServer | undefined;
 
@@ -30,10 +34,17 @@ async function main() {
       BookingFinancialOperation.createIndexes(),
       Notification.createIndexes(),
       StripeWebhookEvent.createIndexes(),
+      BookingPayment.createIndexes(),
+      BookingRefund.createIndexes(),
+      SalonPayout.createIndexes(),
     ]);
     logger.info('Booking transfer and notification indexes are ready');
     await writeOffPayOnShopFees().catch((error) =>
       errorLogger.error('Pay-on-shop fee write-off failed:', error),
+    );
+    // N-01: salon accounts on manual payouts (idempotent, runs in background)
+    ensureManualPayoutsForAllSalons().catch((error) =>
+      errorLogger.error('Manual payout schedule migration failed:', error),
     );
 
     const port =
