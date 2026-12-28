@@ -686,15 +686,27 @@ const createBooking = async (customerId: string, rawPayload: any) => {
   return result;
 };
 
+/** Q7a: how long cancelled bookings stay in the customer's history. */
+const CANCELED_HISTORY_MONTHS = 12;
+
 const getCustomerBookings = async (
   customerId: string,
   query: Record<string, unknown>,
 ) => {
+  // Q7a: cancelled bookings are only returned when asked for explicitly,
+  // and only for 12 months after the appointment date; the default list
+  // (no status filter) keeps hiding them.
+  const wantsCanceled = query.status === ENUM_BOOKING_STATUS.CANCELED;
+  const baseFilter: Record<string, unknown> = { customerId };
+  if (wantsCanceled) {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - CANCELED_HISTORY_MONTHS);
+    baseFilter.startTime = { $gte: cutoff };
+  } else if (!query.status) {
+    baseFilter.status = { $ne: ENUM_BOOKING_STATUS.CANCELED };
+  }
   const bookingQuery = new QueryBuilder(
-    Booking.find({
-      customerId: customerId,
-      status: { $ne: ENUM_BOOKING_STATUS.CANCELED },
-    }).populate({
+    Booking.find(baseFilter).populate({
       path: 'shopId',
       select: 'shopName shopImages location address',
     }),
@@ -706,7 +718,14 @@ const getCustomerBookings = async (
     .paginate()
     .fields();
   const meta = await bookingQuery.countTotal();
-  const result = await bookingQuery.modelQuery;
+  const rows = await bookingQuery.modelQuery;
+  // older cancellations have no `canceledAt`: the last update is the cancel
+  const result = wantsCanceled
+    ? rows.map((row: any) => {
+        const plain = row?.toJSON ? row.toJSON() : row;
+        return { ...plain, canceledAt: plain.canceledAt || plain.updatedAt };
+      })
+    : rows;
 
   return {
     meta,
