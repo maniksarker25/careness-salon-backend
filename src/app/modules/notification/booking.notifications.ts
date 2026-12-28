@@ -28,7 +28,6 @@ import { NotifLang, NotifVars, renderNotification } from './notification.i18n';
 import { notify, NotifyInput } from './notification.dispatcher';
 import { scheduleBookingJobs } from './notification.jobs';
 import sendEmail from '../../utilities/sendEmail';
-import sendSMS, { isSmsConfigured, toE164 } from '../../helper/sendSms';
 
 /** Short booking reference shown to customers, e.g. "CA-1F3A9C2B". */
 export const bookingReference = (bookingId: unknown) =>
@@ -589,20 +588,20 @@ export const notifyBookingMarkedCanceled = async (opts: {
 
 /**
  * Q7b: a walk-in booking (no customer account) was cancelled by the salon.
- * The notice goes to the contact captured at the counter, in German (no
- * language is known for walk-ins). Returns which channels went out.
+ * The notice goes by e-mail when one was captured at the counter, in German
+ * (no language is known for walk-ins). No SMS (client decision 28 Dec 2026).
+ * Returns whether the customer was informed.
  */
 export const notifyWalkInCanceled = async (opts: {
   bookingId: any;
   reason?: string;
 }) => {
-  const sent = { email: false, sms: false };
+  const sent = { email: false };
   const ctx = await loadBookingContext(opts.bookingId);
   if (!ctx) return sent;
   const booking = ctx.booking as {
     walkInCustomerName?: string;
     walkInCustomerEmail?: string;
-    walkInCustomerPhone?: string;
   };
   const lang: NotifLang = 'de';
   const vars = { ...bookingVars(ctx, lang), reason: opts.reason };
@@ -623,15 +622,6 @@ export const notifyWalkInCanceled = async (opts: {
       sent.email = true;
     } catch (error) {
       console.error('Walk-in cancellation e-mail failed:', error);
-    }
-  }
-  const phone = toE164(booking.walkInCustomerPhone);
-  if (phone && isSmsConfigured()) {
-    try {
-      await sendSMS(phone, `${title}: ${body}`);
-      sent.sms = true;
-    } catch (error) {
-      console.error('Walk-in cancellation SMS failed:', error);
     }
   }
   return sent;

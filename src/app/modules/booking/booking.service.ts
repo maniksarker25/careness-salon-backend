@@ -66,7 +66,11 @@ import {
   salonRangeFor,
   toSalonDateTime,
 } from '../../utilities/salonTime';
-import { REALISED_BOOKING_MATCH } from './booking.revenue';
+import { REVENUE_BOOKING_MATCH } from './booking.revenue';
+import BookingRefund, {
+  BOOKING_REFUND_REASON as REFUND_REASON,
+  BOOKING_REFUND_STATUS,
+} from './bookingRefund.model';
 import { assertWithinBusinessHours } from '../bussinessHour/businessHour.utils';
 import {
   claimBookingFinancialOperation,
@@ -1340,8 +1344,84 @@ const summarizeBookings = async (match: Record<string, unknown>) => {
   };
 };
 
-// realised = completed, or paid online and not canceled; scheduled = booked
-// pay-on-shop appointments still in the future. Both limited to the period.
+/**
+ * Salon refunds issued in the period (Q5: subtracted in the period the refund
+ * was issued) and the platform fee they returned, in cents. Refunds from
+ * cancellations / no-shows are left out: those bookings never count.
+ */
+const salonRefundsIn = async (
+  base: { shopId: mongoose.Types.ObjectId; staffId?: mongoose.Types.ObjectId },
+  range: { start: Date; end: Date } | null,
+) => {
+  const rows = await BookingRefund.aggregate<{
+    refundCents: number;
+    feeCents: number;
+  }>([
+    {
+      $match: {
+        status: BOOKING_REFUND_STATUS.SUCCEEDED,
+        reason: REFUND_REASON.SALON_REFUND,
+        ...(range ? { succeededAt: { $gte: range.start, $lte: range.end } } : {}),
+      },
+    },
+    {
+      $lookup: {
+        from: 'bookings',
+        localField: 'bookingId',
+        foreignField: '_id',
+        as: 'booking',
+      },
+    },
+    { $unwind: '$booking' },
+    {
+      $match: {
+        'booking.shopId': base.shopId,
+        ...(base.staffId ? { 'booking.staffId': base.staffId } : {}),
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        refundCents: { $sum: '$amountCents' },
+        // Stripe refunds the fee proportionally to the refunded amount
+        feeCents: {
+          $sum: {
+            $round: [{ $divide: [{ $multiply: ['$amountCents', PLATFORM_FEE_PERCENT] }, 100] }, 0],
+          },
+        },
+      },
+    },
+  ]);
+  return { refundCents: rows[0]?.refundCents || 0, feeCents: rows[0]?.feeCents || 0 };
+};
+
+/** Platform fee charged on online bookings that count as revenue (cents). */
+const platformFeeCentsOf = async (match: Record<string, unknown>) => {
+  const [row] = await Booking.aggregate<{ feeCents: number }>([
+    { $match: { ...match, paymentType: ENUM_PAYMENT_TYPE.ONLINE } },
+    {
+      $group: {
+        _id: null,
+        feeCents: {
+          $sum: {
+            $round: [
+              { $divide: [{ $multiply: [{ $round: [{ $multiply: ['$totalPrice', 100] }, 0] }, PLATFORM_FEE_PERCENT] }, 100] },
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  return row?.feeCents || 0;
+};
+
+/**
+ * Q5 "Anerkannter Umsatz" (period by appointment date) = price of completed
+ * bookings − salon refunds issued in the period, gross for both payment
+ * methods, no VAT. Platform fee as a separate line (online bookings only;
+ * pay at salon is fee-free). Scheduled = booked appointments still ahead.
+ */
 const getSalesAndServiceData = async (
   shopId: string,
   query: Record<string, unknown>,
@@ -1355,26 +1435,40 @@ const getSalesAndServiceData = async (
   const range = salonRangeFor(query.timeRange, now);
   const period = range ? { $gte: range.start, $lte: range.end } : {};
 
-  const [realised, scheduled] = await Promise.all([
-    summarizeBookings({
-      ...base,
-      ...REALISED_BOOKING_MATCH,
-      ...(range ? { startTime: period } : {}),
-    }),
+  const revenueMatch = {
+    ...base,
+    ...REVENUE_BOOKING_MATCH,
+    ...(range ? { startTime: period } : {}),
+  };
+  const [completed, scheduled, feeCents, refunds] = await Promise.all([
+    summarizeBookings(revenueMatch),
     summarizeBookings({
       ...base,
       status: ENUM_BOOKING_STATUS.BOOKED,
-      paymentType: ENUM_PAYMENT_TYPE.PAY_ON_SHOP,
       startTime: range
         ? { $gte: new Date(Math.max(range.start.getTime(), now.getTime())), $lte: range.end }
         : { $gt: now },
     }),
+    platformFeeCentsOf(revenueMatch),
+    salonRefundsIn(base, range),
   ]);
 
+  const grossCents = Math.round(completed.total * 100);
+  const recognisedCents = grossCents - refunds.refundCents;
+  const recognised = {
+    gross: grossCents / 100,
+    refunds: refunds.refundCents / 100,
+    total: recognisedCents / 100,
+    platformFee: Math.max(0, feeCents - refunds.feeCents) / 100,
+    bookingCount: completed.bookingCount,
+  };
+
   return {
-    totalSales: realised.total,
-    serviceDetails: realised.serviceDetails,
-    realised: { total: realised.total, bookingCount: realised.bookingCount },
+    totalSales: recognised.total,
+    serviceDetails: completed.serviceDetails,
+    // `realised` kept for older app builds: same figure as `recognised.total`
+    realised: { total: recognised.total, bookingCount: recognised.bookingCount },
+    recognised,
     scheduled: {
       total: scheduled.total,
       bookingCount: scheduled.bookingCount,
@@ -1837,9 +1931,9 @@ const markPayOnShopBookingCanceled = async (
     );
   }
   // Q7b: account customers get push + e-mail; walk-ins get the notice on
-  // the contact captured at the counter (e-mail, SMS when configured). The
-  // app tells the salon when nobody could be informed.
-  let walkInNotified = { email: false, sms: false };
+  // their e-mail if one was captured (no SMS). The app tells the salon when
+  // the customer could not be informed.
+  let walkInNotified = { email: false };
   if (canceled.customerId) {
     await notifyBookingMarkedCanceled({
       bookingId: canceled._id.toString(),
@@ -1851,7 +1945,7 @@ const markPayOnShopBookingCanceled = async (
       reason: trimmedReason,
     }).catch((error) => {
       console.error('Walk-in cancellation notice failed:', error);
-      return { email: false, sms: false };
+      return { email: false };
     });
   }
   return { ...canceled.toJSON(), walkInNotified };
