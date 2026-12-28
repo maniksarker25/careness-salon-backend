@@ -87,7 +87,10 @@ import {
   scheduleRelease,
 } from './bookingPayment.service';
 import { BOOKING_REFUND_REASON } from './bookingRefund.model';
-import { notifyBookingMarkedCanceled } from '../notification/booking.notifications';
+import {
+  notifyBookingMarkedCanceled,
+  notifyWalkInCanceled,
+} from '../notification/booking.notifications';
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
 const toStripeAmount = (amount: number) => Math.round(amount * 100);
@@ -620,6 +623,7 @@ const prepareBookingPayload = async (
   const {
     walkInCustomerName,
     walkInCustomerPhone,
+    walkInCustomerEmail,
     termsAccepted,
     ...payload
   } = raw ?? {};
@@ -630,10 +634,19 @@ const prepareBookingPayload = async (
 
   if (!customerId) {
     // booking created by the shop for a walk-in customer
+    const email = optionalText(walkInCustomerEmail, 254)?.toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        'Please enter a valid e-mail address for the customer.',
+        'BOOKING_INVALID_EMAIL',
+      );
+    }
     return {
       ...payload,
       walkInCustomerName: optionalText(walkInCustomerName, 100),
       walkInCustomerPhone: optionalText(walkInCustomerPhone, 30),
+      walkInCustomerEmail: email,
     };
   }
 
@@ -1800,6 +1813,9 @@ const markPayOnShopBookingCanceled = async (
         pendingRequest: null,
         canceledBy: 'client',
         canceledAt: new Date(),
+        ...(userData.id && mongoose.Types.ObjectId.isValid(userData.id)
+          ? { canceledByUserId: userData.id }
+          : {}),
         ...(trimmedReason ? { cancelReason: trimmedReason } : {}),
       },
     },
@@ -1820,13 +1836,25 @@ const markPayOnShopBookingCanceled = async (
       (error) => console.error('Failed to settle request notification:', error),
     );
   }
+  // Q7b: account customers get push + e-mail; walk-ins get the notice on
+  // the contact captured at the counter (e-mail, SMS when configured). The
+  // app tells the salon when nobody could be informed.
+  let walkInNotified = { email: false, sms: false };
   if (canceled.customerId) {
     await notifyBookingMarkedCanceled({
       bookingId: canceled._id.toString(),
       reason: trimmedReason,
     }).catch((error) => console.error('Mark-cancelled notification failed:', error));
+  } else {
+    walkInNotified = await notifyWalkInCanceled({
+      bookingId: canceled._id.toString(),
+      reason: trimmedReason,
+    }).catch((error) => {
+      console.error('Walk-in cancellation notice failed:', error);
+      return { email: false, sms: false };
+    });
   }
-  return canceled;
+  return { ...canceled.toJSON(), walkInNotified };
 };
 
 const BookingService = {

@@ -85,6 +85,7 @@ const BookingSchema = new Schema<IBooking>(
     // Walk-in customer details, only set on bookings the shop creates itself.
     walkInCustomerName: { type: String, trim: true, maxlength: 100 },
     walkInCustomerPhone: { type: String, trim: true, maxlength: 30 },
+    walkInCustomerEmail: { type: String, trim: true, lowercase: true, maxlength: 254 },
     // Proof that the customer accepted the terms and privacy policy.
     termsAcceptedAt: { type: Date },
     termsVersion: { type: String, trim: true, maxlength: 50 },
@@ -100,6 +101,8 @@ const BookingSchema = new Schema<IBooking>(
     canceledBy: { type: String, enum: ['customer', 'client', 'system'] },
     cancelReason: { type: String, trim: true, maxlength: 500 },
     canceledAt: { type: Date },
+    // user account that cancelled (salon-side log, Q7b)
+    canceledByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   {
     timestamps: true,

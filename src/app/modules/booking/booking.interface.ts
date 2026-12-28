@@ -45,6 +45,7 @@ export interface IBooking {
   // walk-in customer entered by the shop (self-booking, no customer account)
   walkInCustomerName?: string;
   walkInCustomerPhone?: string;
+  walkInCustomerEmail?: string;
   // when the customer accepted the terms/privacy policy for this booking
   termsAcceptedAt?: Date;
   termsVersion?: string;
@@ -57,4 +58,5 @@ export interface IBooking {
   canceledBy?: 'customer' | 'client' | 'system';
   cancelReason?: string;
   canceledAt?: Date;
+  canceledByUserId?: Types.ObjectId;
 }
