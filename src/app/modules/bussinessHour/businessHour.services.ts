@@ -1,5 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import httpStatus from 'http-status';
 import { JwtPayload } from 'jsonwebtoken';
+import { Types } from 'mongoose';
 import AppError from '../../error/appError';
 import {
   formatSalonDate,
@@ -23,9 +25,10 @@ import {
   sortByWeekday,
 } from './businessHour.utils';
 
-const AVAILABLE_DATES_WINDOW_DAYS = 5;
+const AVAILABLE_DATES_WINDOW_DAYS = 14;
 const SLOT_MINUTES = 15;
 const SLOT_MS = SLOT_MINUTES * 60 * 1000;
+const MAX_DURATION_MINUTES = 12 * 60;
 
 const getStaffOrThrow = async (staffId: string) => {
   const staff = await Staff.findById(staffId).select('shop').lean();
@@ -35,38 +38,164 @@ const getStaffOrThrow = async (staffId: string) => {
   return staff;
 };
 
-const getAvailableDates = async (staffId: string) => {
+/** Optional `duration` query value (minutes) -> ms; invalid values fall back to one slot. */
+const durationMsOf = (duration?: unknown) => {
+  const minutes = Number(duration);
+  if (!Number.isFinite(minutes) || minutes <= 0) return SLOT_MS;
+  return Math.min(Math.ceil(minutes), MAX_DURATION_MINUTES) * 60 * 1000;
+};
+
+type Busy = { start: number; end: number };
+
+/** Bookings and active reschedule holds of the staff member inside [from, to). */
+const loadBusyRanges = async (
+  staffId: string,
+  from: Date,
+  to: Date,
+  excludeBookingId?: string,
+): Promise<Busy[]> => {
+  const exclude =
+    excludeBookingId && Types.ObjectId.isValid(excludeBookingId)
+      ? { _id: { $ne: new Types.ObjectId(excludeBookingId) } }
+      : {};
+  const [bookings, holds] = await Promise.all([
+    Booking.find({
+      ...exclude,
+      staffId,
+      status: {
+        $in: [ENUM_BOOKING_STATUS.PENDING, ENUM_BOOKING_STATUS.BOOKED],
+      },
+      startTime: { $lt: to },
+      endTime: { $gt: from },
+    })
+      .select('startTime endTime')
+      .lean(),
+    // a pending reschedule request holds its requested slot (see findSlotConflicts)
+    Booking.find({
+      ...exclude,
+      staffId,
+      status: ENUM_BOOKING_STATUS.BOOKED,
+      'pendingRequest.type': 'reschedule',
+      'pendingRequest.expiresAt': { $gt: new Date() },
+      'pendingRequest.requestedStartTime': { $lt: to },
+      'pendingRequest.requestedEndTime': { $gt: from },
+    })
+      .select('pendingRequest')
+      .lean(),
+  ]);
+  return [
+    ...bookings.map((b: any) => ({
+      start: new Date(b.startTime).getTime(),
+      end: new Date(b.endTime).getTime(),
+    })),
+    ...holds.map((b: any) => ({
+      start: new Date(b.pendingRequest.requestedStartTime).getTime(),
+      end: new Date(b.pendingRequest.requestedEndTime).getTime(),
+    })),
+  ];
+};
+
+/**
+ * All 15-minute start times of one salon day. A start is free when the whole
+ * service (`durationMs`) fits before closing, overlaps no booking / reschedule
+ * hold / block hour and has not begun yet.
+ */
+const buildDaySlots = (
+  date: string,
+  effective: { openTime: string; closeTime: string },
+  blockHours: { startTime: string; endTime: string }[],
+  busy: Busy[],
+  durationMs: number,
+) => {
+  const openMs = toSalonDateTime(date, effective.openTime).getTime();
+  const closeMs = toSalonDateTime(date, effective.closeTime).getTime();
+  const nowMs = Date.now();
+  const blocked = blockHours.map((bh) => ({
+    start: toSalonDateTime(date, bh.startTime).getTime(),
+    end: toSalonDateTime(date, bh.endTime).getTime(),
+  }));
+  const slots: { time: string; isBooked: boolean }[] = [];
+
+  for (let startMs = openMs; startMs < closeMs; startMs += SLOT_MS) {
+    // starts that are already over are not listed at all
+    if (startMs + SLOT_MS <= nowMs) continue;
+    const time = formatSalonTime(new Date(startMs));
+    // a start inside a block hour is not listed (break, not booked out)
+    if (blocked.some((b) => startMs >= b.start && startMs < b.end)) continue;
+
+    const endMs = startMs + durationMs;
+    const overlaps = (r: Busy) => startMs < r.end && endMs > r.start;
+    const isBooked =
+      startMs < nowMs ||
+      endMs > closeMs ||
+      blocked.some(overlaps) ||
+      busy.some(overlaps);
+    slots.push({ time, isBooked });
+  }
+  return slots;
+};
+
+const getAvailableDates = async (
+  staffId: string,
+  opts: { duration?: unknown; excludeBookingId?: string } = {},
+) => {
   const staff = await getStaffOrThrow(staffId);
   const hours = await loadHoursByDay(staff.shop, staffId);
-  const now = new Date();
+  const durationMs = durationMsOf(opts.duration);
+  const dates = getUpcomingSalonDates(AVAILABLE_DATES_WINDOW_DAYS);
 
-  return getUpcomingSalonDates(AVAILABLE_DATES_WINDOW_DAYS).map((date) => {
+  const [blockHours, busy] = await Promise.all([
+    BlockHour.find({
+      $or: [
+        { entityId: staffId, entityType: 'Staff' },
+        { entityId: staff.shop, entityType: 'Shop' },
+      ],
+    })
+      .select('day startTime endTime')
+      .lean(),
+    loadBusyRanges(
+      staffId,
+      toSalonDateTime(dates[0], '00:00'),
+      toSalonDateTime(dates[dates.length - 1], '23:59'),
+      opts.excludeBookingId,
+    ),
+  ]);
+
+  return dates.map((date) => {
     const day = getSalonWeekday(date);
     const effective = resolveEffectiveHours(
       hours.shop.get(day),
       hours.staff.get(day),
     );
-
-    // a day that is already over (closing time passed today) is not bookable
-    const isOver =
-      effective.isOpen &&
-      date === formatSalonDate() &&
-      toSalonDateTime(date, effective.closeTime) <= now;
-
-    if (!effective.isOpen || isOver) {
-      return { date, day, isAvailable: false };
+    if (!effective.isOpen) {
+      return { date, day, isAvailable: false, isClosed: true, freeSlots: 0 };
     }
+    const freeSlots = buildDaySlots(
+      date,
+      effective,
+      blockHours.filter((bh: any) => bh.day === day),
+      busy,
+      durationMs,
+    ).filter((slot) => !slot.isBooked).length;
+
+    // closed days and days without a free start look the same in the app (CR-02)
     return {
       date,
       day,
-      isAvailable: true,
+      isAvailable: freeSlots > 0,
+      isClosed: false,
+      freeSlots,
       openTime: effective.openTime,
       closeTime: effective.closeTime,
     };
   });
 };
 
-const getAvailableTimeSlots = async (staffId: string, date: string) => {
+const getAvailableTimeSlots = async (
+  staffId: string,
+  date: string,
+  opts: { duration?: unknown; excludeBookingId?: string } = {},
+) => {
   if (!isValidDateOnly(date)) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
@@ -84,14 +213,9 @@ const getAvailableTimeSlots = async (staffId: string, date: string) => {
   );
   // shop closed, staff closed, or no usable hours -> nothing to book
   if (!effective.isOpen) return [];
+  if (date < formatSalonDate()) return [];
 
-  const today = formatSalonDate();
-  if (date < today) return [];
-
-  const openTime = toSalonDateTime(date, effective.openTime);
-  const closeTime = toSalonDateTime(date, effective.closeTime);
-
-  const [blockHours, existingBookings] = await Promise.all([
+  const [blockHours, busy] = await Promise.all([
     BlockHour.find({
       $or: [
         { entityId: staffId, entityType: 'Staff' },
@@ -101,48 +225,21 @@ const getAvailableTimeSlots = async (staffId: string, date: string) => {
     })
       .select('startTime endTime')
       .lean(),
-    Booking.find({
+    loadBusyRanges(
       staffId,
-      status: {
-        $in: [ENUM_BOOKING_STATUS.PENDING, ENUM_BOOKING_STATUS.BOOKED],
-      },
-      startTime: { $lt: closeTime },
-      endTime: { $gt: openTime },
-    })
-      .select('startTime endTime')
-      .lean(),
+      toSalonDateTime(date, effective.openTime),
+      toSalonDateTime(date, effective.closeTime),
+      opts.excludeBookingId,
+    ),
   ]);
 
-  const isToday = date === today;
-  const nowMs = Date.now();
-  const availableSlots = [];
-
-  for (
-    let slotStartMs = openTime.getTime();
-    slotStartMs < closeTime.getTime();
-    slotStartMs += SLOT_MS
-  ) {
-    const slotEndMs = slotStartMs + SLOT_MS;
-
-    // skip slots that are already over today
-    if (isToday && slotEndMs <= nowMs) continue;
-
-    const time = formatSalonTime(new Date(slotStartMs));
-    const isBlocked = blockHours.some(
-      (bh) => time >= bh.startTime && time < bh.endTime,
-    );
-    if (isBlocked) continue;
-
-    const isBooked = existingBookings.some(
-      (b) =>
-        slotStartMs < b.endTime.getTime() &&
-        slotEndMs > b.startTime.getTime(),
-    );
-
-    availableSlots.push({ time, isBooked });
-  }
-
-  return availableSlots;
+  return buildDaySlots(
+    date,
+    effective,
+    blockHours,
+    busy,
+    durationMsOf(opts.duration),
+  );
 };
 
 const getBusinessHour = async (entityId: string, entityType: string) => {

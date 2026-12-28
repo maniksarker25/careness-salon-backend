@@ -48,6 +48,7 @@ export interface IBooking {
   // when the customer accepted the terms/privacy policy for this booking
   termsAcceptedAt?: Date;
   termsVersion?: string;
+  withdrawalWaiverAt?: Date;
   note?: string;
   pendingRequest?: IPendingRequest | null;
 }

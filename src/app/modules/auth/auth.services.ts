@@ -27,32 +27,49 @@ const generateVerifyCode = (): number => {
   return crypto.randomInt(1000, 10000);
 };
 const loginUserIntoDB = async (payload: TLoginUser) => {
-  console.log('loginPayload', payload);
   const user = await User.findOne({ email: payload.email });
   if (!user) {
-    throw new AppError(httpStatus.NOT_FOUND, 'Invalid Credentials');
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      'Invalid Credentials',
+      'AUTH_INVALID_CREDENTIALS',
+    );
   }
   if (user.isDeleted) {
-    throw new AppError(httpStatus.FORBIDDEN, 'This user is already deleted');
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'This user is already deleted',
+      'AUTH_ACCOUNT_DELETED',
+    );
   }
   if (user.status === 'blocked') {
-    throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked');
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'This user is blocked',
+      'AUTH_ACCOUNT_BLOCKED',
+    );
   }
   if (!user.isActive && user.role === USER_ROLE.admin) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       'Super admin blocked your access',
+      'AUTH_ACCOUNT_BLOCKED',
     );
   }
   if (!user.isVerified) {
     throw new AppError(
       httpStatus.FORBIDDEN,
       'You are not verified user . Please verify your email',
+      'AUTH_NOT_VERIFIED',
     );
   }
   // checking if the password is correct ----
   if (!(await User.isPasswordMatched(payload?.password, user?.password))) {
-    throw new AppError(httpStatus.FORBIDDEN, 'Password do not match');
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'Password do not match',
+      'AUTH_INVALID_CREDENTIALS',
+    );
   }
 
   let profileId = '';

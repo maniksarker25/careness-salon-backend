@@ -61,7 +61,6 @@ import { USER_ROLE } from '../user/user.constant';
 import {
   DATE_ONLY_REGEX,
   endOfSalon,
-  formatSalonTime,
   getSalonWeekday,
   startOfSalon,
   salonRangeFor,
@@ -74,6 +73,7 @@ import {
   processBookingFinancialOperation,
 } from './bookingFinancialOperation.service';
 import { BOOKING_FINANCIAL_OPERATION_TYPE } from './bookingFinancialOperation.model';
+import { currentCustomerTermsVersion } from '../manage-web/termsSnapshot';
 const stripe = new Stripe(config.stripe.stripe_secret_key as string);
 
 const toStripeAmount = (amount: number) => Math.round(amount * 100);
@@ -173,14 +173,6 @@ const getSucceededChargeInCents = async (paymentIntentId: string) => {
     );
   }
   return chargedCents;
-};
-
-const splitHalfCharge = (chargedCents: number) => {
-  const transferAmountInCents = Math.floor(chargedCents / 2);
-  return {
-    refundAmountInCents: chargedCents - transferAmountInCents,
-    transferAmountInCents,
-  };
 };
 
 const salonTransferAfterPlatformFee = (chargedCents: number) => {
@@ -293,14 +285,16 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
   // Check if the selected time is within a blocked hour
   const isBlocked = blockHours.some(
     (bh) =>
-      formatSalonTime(startDate) >= bh.startTime &&
-      formatSalonTime(startDate) < bh.endTime,
+      // the whole appointment must stay clear of the block (same rule as the slot list)
+      startDate < toSalonDateTime(date, bh.endTime) &&
+      endDate > toSalonDateTime(date, bh.startTime),
   );
 
   const isBusinessBlocked = businessBlockHour.some(
     (bh) =>
-      formatSalonTime(startDate) >= bh.startTime &&
-      formatSalonTime(startDate) < bh.endTime,
+      // the whole appointment must stay clear of the block (same rule as the slot list)
+      startDate < toSalonDateTime(date, bh.endTime) &&
+      endDate > toSalonDateTime(date, bh.startTime),
   );
 
   if (isBlocked || isBusinessBlocked) {
@@ -348,7 +342,7 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     );
   }
 
-  // cheap time rule first (B-20: no online payment inside the 2h window)
+  // cheap time rule first (B-20: online payment needs 2h notice)
   assertNewBookingStart(toSalonDateTime(date, startTime), true);
   const readiness = await getStripeAccountReadiness(shop.stripAccountId);
   if (!readiness.ready) {
@@ -444,14 +438,16 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
   // Check if the selected time is within a blocked hour
   const isBlocked = blockHours.some(
     (bh) =>
-      formatSalonTime(startDate) >= bh.startTime &&
-      formatSalonTime(startDate) < bh.endTime,
+      // the whole appointment must stay clear of the block (same rule as the slot list)
+      startDate < toSalonDateTime(date, bh.endTime) &&
+      endDate > toSalonDateTime(date, bh.startTime),
   );
 
   const isBusinessBlocked = businessBlockHour.some(
     (bh) =>
-      formatSalonTime(startDate) >= bh.startTime &&
-      formatSalonTime(startDate) < bh.endTime,
+      // the whole appointment must stay clear of the block (same rule as the slot list)
+      startDate < toSalonDateTime(date, bh.endTime) &&
+      endDate > toSalonDateTime(date, bh.startTime),
   );
 
   if (isBlocked || isBusinessBlocked) {
@@ -592,16 +588,20 @@ const optionalText = (value: unknown, maxLength: number) => {
 
 // Customer bookings record terms acceptance; shop (self) bookings may carry
 // walk-in customer details. Client-sent values for the other side are dropped.
-const prepareBookingPayload = (customerId: string | undefined, raw: any) => {
+const prepareBookingPayload = async (
+  customerId: string | undefined,
+  raw: any,
+) => {
   const {
     walkInCustomerName,
     walkInCustomerPhone,
     termsAccepted,
-    termsVersion,
     ...payload
   } = raw ?? {};
-  // only the server sets the acceptance timestamp
-  delete payload.termsAcceptedAt;
+  // only the server sets the acceptance record; withdrawal flags are gone (L-04)
+  for (const key of ['termsAcceptedAt', 'termsVersion', 'withdrawalWaiver', 'withdrawalWaiverAt']) {
+    delete payload[key];
+  }
 
   if (!customerId) {
     // booking created by the shop for a walk-in customer
@@ -612,26 +612,25 @@ const prepareBookingPayload = (customerId: string | undefined, raw: any) => {
     };
   }
 
-  if (termsAccepted === true) {
-    return {
-      ...payload,
-      termsAcceptedAt: new Date(),
-      termsVersion: optionalText(termsVersion, 50),
-    };
-  }
-
-  if (config.require_terms_acceptance) {
+  // L-03 (§ 305 Abs. 2 BGB): customers must tick the T&C box; the server
+  // records which version was accepted and when.
+  if (termsAccepted !== true) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       'Terms and privacy policy must be accepted before booking',
+      'BOOKING_TERMS_NOT_ACCEPTED',
     );
   }
-  return payload;
+  return {
+    ...payload,
+    termsAcceptedAt: new Date(),
+    termsVersion: (await currentCustomerTermsVersion()) ?? undefined,
+  };
 };
 
 const createBooking = async (customerId: string, rawPayload: any) => {
   let result;
-  const payload = prepareBookingPayload(customerId, rawPayload);
+  const payload = await prepareBookingPayload(customerId, rawPayload);
   const { paymentType } = payload;
 
   if (paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP) {
@@ -896,15 +895,16 @@ const acceptCancelCore = async (params: {
     if (userData.role === USER_ROLE.customer) {
       refundAmountInCents = chargedCents;
     } else if (userData.role === USER_ROLE.client) {
+      // D-02: requested inside the free window -> full automatic refund.
+      // Later (only reachable via legacy requests) -> no automatic refund;
+      // the amount goes to the salon, without platform fee (cancelled
+      // bookings carry none), and the salon decides on any refund.
       const startTime = new Date(booking.startTime);
       const timeDifferenceInMs = startTime.getTime() - requestCreatedAt.getTime();
-      const timeDifferenceInHours = timeDifferenceInMs / (1000 * 60 * 60);
-      if (timeDifferenceInHours >= 24) {
+      if (timeDifferenceInMs >= BOOKING_MODIFY_CUTOFF_MS) {
         refundAmountInCents = chargedCents;
       } else {
-        const halfCharge = splitHalfCharge(chargedCents);
-        refundAmountInCents = halfCharge.refundAmountInCents;
-        transferAmountInCents = halfCharge.transferAmountInCents;
+        transferAmountInCents = chargedCents;
       }
     }
   }
@@ -939,7 +939,7 @@ const acceptCancelCore = async (params: {
     );
   }
   const request = booking.pendingRequest;
-  // B-20: a customer cancelling a pay-at-salon booking inside the 2 hour
+  // B-20: a customer cancelling a pay-at-salon booking inside the 24 hour
   // window is allowed but recorded, like no-shows, for the salon to see.
   const requestedByCustomer = request?.requestedBy
     ? request.requestedBy === 'customer'

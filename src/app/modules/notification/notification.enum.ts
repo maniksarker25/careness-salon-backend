@@ -77,4 +77,5 @@ export type NotificationCategory =
   | 'newBookings'
   | 'requests'
   | 'dailyAgenda'
-  | 'payouts';
+  | 'payouts'
+  | 'marketing';

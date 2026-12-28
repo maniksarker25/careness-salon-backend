@@ -1,5 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { BOOKING_CONFIRMATION_LEGAL_TEXT } from '../../constant/legalText';
+import {
+  LEGAL_CANCELLATION,
+  LEGAL_CONTRACT_PARTNER,
+  LEGAL_NOTICE_HEADING,
+  LEGAL_TERMS_HEADING,
+  LEGAL_VAT,
+  LEGAL_WITHDRAWAL,
+  legalTermsText,
+} from '../../constant/legalText';
+import { getTermsSnapshot, termsHtmlToText } from '../manage-web/termsSnapshot';
 import buildNotificationEmail, {
   EmailSection,
 } from '../../mailTemplete/notificationEmail';
@@ -17,6 +26,10 @@ import { NotificationEvent } from './notification.enum';
 import { NotifLang, NotifVars, renderNotification } from './notification.i18n';
 import { notify, NotifyInput } from './notification.dispatcher';
 import { scheduleBookingJobs } from './notification.jobs';
+
+/** Short booking reference shown to customers, e.g. "CA-1F3A9C2B". */
+export const bookingReference = (bookingId: unknown) =>
+  `CA-${String(bookingId).slice(-8).toUpperCase()}`;
 
 export const formatEuro = (amount: number, lang: NotifLang) =>
   new Intl.NumberFormat(lang === 'de' ? 'de-DE' : 'en-GB', {
@@ -38,12 +51,18 @@ const copy = {
     payment: 'Zahlungsart',
     online: 'Online-Zahlung',
     onShop: 'Zahlung vor Ort im Salon',
-    policyHeading: 'Änderungen und Stornierung',
+    policyHeading: 'Stornierung und Änderung',
     policy:
-      'Änderungen oder Stornierungen sind bis 2 Stunden vor Terminbeginn möglich.',
+      'Bis 24 Stunden vor Beginn können Sie kostenfrei stornieren oder verschieben; der Betrag wird automatisch vollständig erstattet. Danach erfolgt keine automatische Erstattung – über eine Erstattung entscheidet der Salon.',
     policyPayOnShop:
-      'Sie können diesen Termin jederzeit stornieren. Eine Verschiebung ist bis 2 Stunden vor Terminbeginn möglich.',
-    legalHeading: 'Bedingungen und Widerruf',
+      'Bis 24 Stunden vor Beginn können Sie kostenfrei stornieren oder verschieben. Bei späterer Stornierung oder Nichterscheinen schulden Sie dem Salon gemäß AGB den vollen Betrag.',
+    broker:
+      'Ihr Vertragspartner ist der Salon. Carenes vermittelt diese Buchung und wird nicht selbst Vertragspartner.',
+    reference: 'Buchungsnummer',
+    partner: 'Vertragspartner (Salon)',
+    owner: 'Inhaber',
+    contact: 'Kontakt',
+    termsFullHeading: 'Allgemeine Geschäftsbedingungen (vollständiger Text)',
     confirmedIntro: 'Ihr Termin ist bestätigt. Hier sind Ihre Buchungsdetails:',
     calendar: 'Termin bei',
     receipt: 'Zahlungsbeleg',
@@ -61,12 +80,18 @@ const copy = {
     payment: 'Payment method',
     online: 'Online payment',
     onShop: 'Pay at the salon',
-    policyHeading: 'Changes and cancellation',
+    policyHeading: 'Cancellation and changes',
     policy:
-      'Changes or cancellations are possible up to 2 hours before the appointment starts.',
+      'You can cancel or reschedule free of charge up to 24 hours before the start; the amount is refunded in full automatically. After that there is no automatic refund – the salon decides on any refund.',
     policyPayOnShop:
-      'You can cancel this appointment at any time. Rescheduling is possible up to 2 hours before the appointment starts.',
-    legalHeading: 'Terms and withdrawal',
+      'You can cancel or reschedule free of charge up to 24 hours before the start. If you cancel later or do not show up, you owe the salon the full amount under the terms and conditions.',
+    broker:
+      'Your contract partner is the salon. Carenes only brokers this booking and does not become a party to the contract.',
+    reference: 'Booking reference',
+    partner: 'Contract partner (salon)',
+    owner: 'Owner',
+    contact: 'Contact',
+    termsFullHeading: 'Terms and conditions (full text)',
     confirmedIntro: 'Your appointment is confirmed. Here are your booking details:',
     calendar: 'Appointment at',
     receipt: 'Payment receipt',
@@ -91,7 +116,7 @@ export const loadBookingContext = async (
   if (!booking) return null;
   const [shop, customer, services] = await Promise.all([
     Client.findById(booking.shopId)
-      .select('shopName address shopImages user')
+      .select('shopName address shopImages user firstName lastName email phoneNumber')
       .lean(),
     booking.customerId
       ? Customer.findById(booking.customerId)
@@ -246,6 +271,14 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
     varsByLang: vars,
   } as NotifyInput);
 
+  const termsSnapshot = await getTermsSnapshot(booking.termsVersion);
+  const terms = termsSnapshot
+    ? {
+        text: termsHtmlToText(termsSnapshot.html),
+        versionDate: formatSalonDateForLang(new Date(termsSnapshot.version), 'de'),
+      }
+    : null;
+
   // customer: BOOKING_CONFIRMED (email can never be switched off)
   await notify({
     type: 'BOOKING_CONFIRMED',
@@ -261,36 +294,51 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
       const c = copy[lang];
       const v = vars[lang];
       const title = renderNotification('BOOKING_CONFIRMED', lang, v).title;
+      const isPayOnShop =
+        ctx.booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP;
+      // L-02 / Q2: policy of this booking, then the legal section with the
+      // T&C version the customer accepted (inline, a link is not enough)
       const sections: EmailSection[] = [
         {
           heading: c.policyHeading,
-          text:
-            ctx.booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP
-              ? c.policyPayOnShop
-              : c.policy,
+          text: isPayOnShop ? c.policyPayOnShop : c.policy,
         },
+        { title: true, text: LEGAL_NOTICE_HEADING },
+        LEGAL_CONTRACT_PARTNER,
+        LEGAL_WITHDRAWAL,
+        LEGAL_CANCELLATION,
+        LEGAL_VAT,
       ];
-      const legal = BOOKING_CONFIRMATION_LEGAL_TEXT[lang]?.trim();
-      if (legal) sections.push({ heading: c.legalHeading, text: legal });
+      if (terms) {
+        sections.push(
+          { heading: LEGAL_TERMS_HEADING, text: legalTermsText(terms.versionDate) },
+          { heading: c.termsFullHeading, text: terms.text },
+        );
+      }
+      const owner = [ctx.shop?.firstName, ctx.shop?.lastName]
+        .filter(Boolean)
+        .join(' ');
+      const contact = [ctx.shop?.phoneNumber, ctx.shop?.email]
+        .filter(Boolean)
+        .join(' · ');
       return {
         subject: title,
         html: buildNotificationEmail({
           lang,
           title,
           firstName,
-          paragraphs: [c.confirmedIntro],
+          paragraphs: [c.confirmedIntro, c.broker],
           details: [
-            [c.shop, [v.shop, v.address].filter(Boolean).join(', ')],
+            [c.reference, bookingReference(bookingId)],
+            [c.partner, [v.shop, v.address].filter(Boolean).join(', ')],
+            ...(owner ? [[c.owner, owner] as [string, string]] : []),
+            ...(contact ? [[c.contact, contact] as [string, string]] : []),
             [c.services, v.service || ''],
+            [c.duration, `${booking.totalDuration} ${c.minutes}`],
             [c.date, v.date || ''],
-            [c.time, v.time || ''],
+            [c.time, `${v.time || ''}${lang === 'de' ? ' Uhr' : ''}`],
             [c.total, formatEuro(booking.totalPrice, lang)],
-            [
-              c.payment,
-              booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE
-                ? c.online
-                : c.onShop,
-            ],
+            [c.payment, isPayOnShop ? c.onShop : c.online],
           ],
           sections,
         }),
@@ -363,9 +411,13 @@ export const notifyRequestEvent = async (o: RequestEventOpts) => {
       toCustomer &&
       (o.salonInitiatedCancel ||
         (o.type === 'CANCEL_ACCEPTED' && o.actorRole === 'client'));
+    // L-05: a cancellation by the salon cannot be switched off; other
+    // request answers follow the customer's "requests" setting
+    const mandatory = toCustomer && !!o.salonInitiatedCancel;
     lastResult = await notify({
       type: o.type,
-      category: 'bookings',
+      category: toCustomer && !mandatory ? 'requests' : 'bookings',
+      pushPolicy: mandatory ? 'always' : undefined,
       recipient: toCustomer ? customerRef(ctx) : shopRef(ctx),
       dedupeKey: `booking_${bookingId}_${o.type.toLowerCase()}_${o.occurrence}_${role}`,
       bookingId,

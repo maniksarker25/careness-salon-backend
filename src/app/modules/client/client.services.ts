@@ -399,7 +399,7 @@ const getSingleShop = async (id: string) => {
     Client.findById(id)
       .populate('shopCategoryId')
       .select(
-        'shopImages shopName address location totalRating totalRatingCount _id shopGenderCategory user',
+        'shopImages shopName address location totalRating totalRatingCount _id shopGenderCategory user firstName lastName',
       ),
   ]);
 

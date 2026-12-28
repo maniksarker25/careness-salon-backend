@@ -1,26 +1,17 @@
-import config from '../config';
+import { buildEmailFooter, EMAIL_LOGO_SRC } from './emailFooter';
 import { EmailLang } from '../utilities/emailLanguage';
 
 export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 const footer = {
-  en: {
-    auto: 'This is an automated message from <strong>Carenes</strong>. Please do not reply directly to this email.',
-    rights: 'All rights reserved.',
-    hello: 'Hello',
-    helloAnon: 'Hello,',
-  },
-  de: {
-    // German e-mails always use the formal address ("Sie")
-    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
-    rights: 'Alle Rechte vorbehalten.',
-    hello: 'Guten Tag',
-    helloAnon: 'Guten Tag,',
-  },
+  en: { hello: 'Hello', helloAnon: 'Hello,' },
+  // German e-mails always use the formal address ("Sie")
+  de: { hello: 'Guten Tag', helloAnon: 'Guten Tag,' },
 };
 
-export type EmailSection = { heading?: string; text: string };
+/** `title: true` renders a group heading (e.g. "Rechtliche Hinweise"). */
+export type EmailSection = { heading?: string; text: string; title?: boolean };
 
 /** Shared transactional layout (same look as the verification code emails). */
 const buildNotificationEmail = (opts: {
@@ -36,7 +27,6 @@ const buildNotificationEmail = (opts: {
   const rawFirst = (opts.firstName || '').trim().split(/\s+/)[0];
   const first = rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1);
   const greeting = first ? `${f.hello} ${first},` : f.helloAnon;
-  const autoText = f.auto;
   const p = (text: string) =>
     `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #475569;">${escapeHtml(text)}</p>`;
   const details = opts.details?.length
@@ -48,9 +38,10 @@ const buildNotificationEmail = (opts: {
         .join('')}</table>`
     : '';
   const sections = (opts.sections || [])
-    .map(
-      (s) =>
-        `<div style="margin: 20px 0 0 0; padding-top: 16px; border-top: 1px solid #e2e8f0;">${
+    .map((s) =>
+      s.title
+        ? `<p style="margin: 28px 0 0 0; padding-top: 16px; border-top: 2px solid #e2e8f0; font-size: 16px; font-weight: 700; color: #0f172a;">${escapeHtml(s.text)}</p>`
+        : `<div style="margin: 20px 0 0 0; padding-top: 16px; border-top: 1px solid #e2e8f0;">${
           s.heading
             ? `<p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #0f172a;">${escapeHtml(s.heading)}</p>`
             : ''
@@ -72,7 +63,7 @@ const buildNotificationEmail = (opts: {
           <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 580px; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden;">
             <tr>
               <td align="center" style="padding: 36px 40px 20px 40px; text-align: center;">
-                <img src="${config.logo_url}" alt="Carenes" width="160" style="display: block; width: 160px; max-width: 100%; height: auto; margin: 0 auto; border: 0; border-radius: 8px;" />
+                <img src="${EMAIL_LOGO_SRC}" alt="Carenes" width="160" style="display: block; width: 160px; max-width: 100%; height: auto; margin: 0 auto; border: 0; border-radius: 8px;" />
               </td>
             </tr>
             <tr>
@@ -86,8 +77,7 @@ const buildNotificationEmail = (opts: {
             </tr>
             <tr>
               <td align="center" style="padding: 24px 40px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-                <p style="margin: 0 0 6px 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">${autoText}</p>
-                <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">&copy; ${new Date().getFullYear()} Carenes. ${f.rights}</p>
+                ${buildEmailFooter()}
               </td>
             </tr>
           </table>

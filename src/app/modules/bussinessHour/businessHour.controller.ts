@@ -6,6 +6,10 @@ import BusinessHourServices from './businessHour.services';
 const getAvailableDates = catchAsync(async (req, res) => {
   const result = await BusinessHourServices.getAvailableDates(
     req.query.staffId as string,
+    {
+      duration: req.query.duration,
+      excludeBookingId: req.query.excludeBookingId as string | undefined,
+    },
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -18,6 +22,10 @@ const getAvailableSlots = catchAsync(async (req, res) => {
   const result = await BusinessHourServices.getAvailableTimeSlots(
     req.query.staffId as string,
     req.query.date as string,
+    {
+      duration: req.query.duration,
+      excludeBookingId: req.query.excludeBookingId as string | undefined,
+    },
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,

@@ -1,4 +1,4 @@
-import config from '../config';
+import { buildEmailFooter, EMAIL_LOGO_SRC } from './emailFooter';
 import { EmailLang } from '../utilities/emailLanguage';
 
 type Copy = {
@@ -11,8 +11,6 @@ type Copy = {
   expires: string;
   instruction: string;
   ignore: string;
-  auto: string;
-  rights: string;
 };
 
 const common = {
@@ -20,15 +18,11 @@ const common = {
     hello: 'Hello',
     helloAnon: 'Hello,',
     expires: 'Expires in <strong>10 minutes</strong>',
-    auto: 'This is an automated message from <strong>Carenes</strong>. Please do not reply directly to this email.',
-    rights: 'All rights reserved.',
   },
   de: {
     hello: 'Guten Tag',
     helloAnon: 'Guten Tag,',
     expires: 'Läuft in <strong>10 Minuten</strong> ab',
-    auto: 'Dies ist eine automatische Nachricht von <strong>Carenes</strong>. Bitte antworten Sie nicht direkt auf diese E-Mail.',
-    rights: 'Alle Rechte vorbehalten.',
   },
 };
 
@@ -164,7 +158,7 @@ const buildCodeEmail = (
             <tr>
               <td align="center" class="header-padding" style="padding: 36px 40px 20px 40px; background-color: #ffffff; text-align: center;">
                 <img
-                  src="${config.logo_url}"
+                  src="${EMAIL_LOGO_SRC}"
                   alt="Carenes"
                   width="160"
                   style="display: block; width: 160px; max-width: 100%; height: auto; margin: 0 auto; border: 0; outline: none; text-decoration: none; border-radius: 8px;"
@@ -221,12 +215,7 @@ const buildCodeEmail = (
             <!-- Footer Area -->
             <tr>
               <td align="center" style="padding: 24px 40px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-                <p style="margin: 0 0 6px 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">
-                  ${c.auto}
-                </p>
-                <p style="margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.5;">
-                  &copy; ${new Date().getFullYear()} Carenes. ${c.rights}
-                </p>
+                ${buildEmailFooter()}
               </td>
             </tr>
 

@@ -36,6 +36,8 @@ export const DEFAULT_PREFERENCES: TNotificationPreferences = {
   requests: { push: true, email: true },
   dailyAgenda: { push: true, email: false },
   payouts: { push: true, email: true },
+  // L-05 / § 7 UWG: opt-in only
+  marketing: { push: false, email: false },
 };
 
 /** Categories each role can see and change. */
@@ -43,7 +45,7 @@ export const PREFERENCE_CATEGORIES: Record<
   'customer' | 'client',
   (keyof TNotificationPreferences)[]
 > = {
-  customer: ['bookings', 'reminders', 'reviews', 'chat'],
+  customer: ['bookings', 'requests', 'reminders', 'reviews', 'chat', 'marketing'],
   client: [
     'newBookings',
     'requests',

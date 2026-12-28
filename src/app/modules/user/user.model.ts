@@ -81,6 +81,7 @@ const userSchema = new Schema<TUser>(
       requests: channelPref(true, true),
       dailyAgenda: channelPref(true, false),
       payouts: channelPref(true, true),
+      marketing: channelPref(false, false),
     },
   },
   {

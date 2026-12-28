@@ -14,6 +14,7 @@ export type TNotificationPreferences = {
   requests: TChannelPref;
   dailyAgenda: TChannelPref;
   payouts: TChannelPref;
+  marketing: TChannelPref;
 };
 
 export interface TUser {

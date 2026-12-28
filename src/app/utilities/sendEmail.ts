@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Resend } from 'resend';
 import config from '../config';
+import { supportAddress } from '../mailTemplete/emailFooter';
 
 let resendClient: Resend | null = null;
 
@@ -25,7 +26,8 @@ const sendEmail = async (options: {
 }) => {
   const { email, subject, html } = options;
 
-  const logoPath = path.join(process.cwd(), 'public', 'images', 'logo.png');
+  // the logo is embedded (CID) so no external image host is involved (L-07)
+  const logoPath = path.join(process.cwd(), 'public', 'email', 'carenes-logo.png');
   const defaultAttachments: any[] = [];
 
   // Automatically attach Carenes logo with CID when template references cid:carenes-logo
@@ -60,7 +62,10 @@ const sendEmail = async (options: {
     to: email,
     subject,
     html,
-    ...(options.replyTo && { replyTo: options.replyTo }),
+    // replies reach a human: the support inbox unless the caller sets one
+    ...((options.replyTo || supportAddress()) && {
+      replyTo: options.replyTo || supportAddress(),
+    }),
     ...(allAttachments.length > 0 && { attachments: allAttachments }),
   });
 

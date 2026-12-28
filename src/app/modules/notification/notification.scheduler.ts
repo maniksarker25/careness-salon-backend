@@ -18,6 +18,7 @@ import { upsertJob } from './notification.jobs';
 import { settleRequestNotification } from '../booking/booking.request';
 import { NotifLang, renderNotification } from './notification.i18n';
 import ScheduledNotification from './scheduledNotification.model';
+import Notification from './notification.model';
 import buildNotificationEmail from '../../mailTemplete/notificationEmail';
 
 const HOUR = 60 * 60 * 1000;
@@ -26,6 +27,7 @@ const BATCH_LIMIT = 200;
 // the auto-complete job needs up to 3h15 after the end; give up on review requests after this
 const REVIEW_GIVE_UP_MS = 6 * HOUR;
 const REVIEW_RETRY_MS = 15 * 60 * 1000;
+const REVIEW_CYCLE_MS = 7 * 24 * HOUR;
 
 type Outcome = { retryAt?: Date } | void;
 
@@ -114,6 +116,22 @@ const sendReviewRequest = async (job: any, followUp: boolean): Promise<Outcome> 
     }),
   ]);
   if (reviews >= visits) return;
+
+  // One review cycle (request + one follow-up) per customer and salon: skip
+  // if another booking at the same salon already triggered a prompt recently.
+  const sameSalonBookingIds = await Booking.find({
+    customerId: booking.customerId,
+    shopId: booking.shopId,
+    _id: { $ne: booking._id },
+  }).distinct('_id');
+  if (sameSalonBookingIds.length) {
+    const recentPrompt = await Notification.exists({
+      type: 'REVIEW_REQUEST',
+      bookingId: { $in: sameSalonBookingIds },
+      createdAt: { $gte: new Date(Date.now() - REVIEW_CYCLE_MS) },
+    });
+    if (recentPrompt) return;
+  }
 
   const ctx = await loadBookingContext(booking);
   if (!ctx) return;
@@ -211,7 +229,7 @@ const processJob = async (job: any): Promise<Outcome> => {
 };
 
 /* --------------------------------- worker --------------------------------- */
-const processDueJobs = async () => {
+export const processDueJobs = async () => {
   for (let i = 0; i < BATCH_LIMIT; i += 1) {
     // atomic claim: a job is handled by exactly one worker run
     const job: any = await ScheduledNotification.findOneAndUpdate(

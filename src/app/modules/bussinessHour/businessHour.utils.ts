@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import httpStatus from 'http-status';
 import { Types } from 'mongoose';
 import AppError from '../../error/appError';
 import { getSalonWeekday, toSalonDateTime } from '../../utilities/salonTime';
 import Staff from '../staff/staff.model';
+import BlockHour from '../blockHour/blockHour.model';
 import BusinessHour from './businessHour.model';
 
 export type TDayHours = {
@@ -140,6 +142,29 @@ export const assertWithinBusinessHours = async (params: {
       httpStatus.BAD_REQUEST,
       `The selected time is outside working hours (${effective.openTime} - ${effective.closeTime}). Please choose a different time.`,
       'BOOKING_OUTSIDE_BUSINESS_HOURS',
+    );
+  }
+
+  // weekly block hours (breaks) of the shop or the staff member
+  const blocks = await BlockHour.find({
+    $or: [
+      { entityId: staffId, entityType: 'Staff' },
+      { entityId: shopId, entityType: 'Shop' },
+    ],
+    day,
+  })
+    .select('startTime endTime')
+    .lean();
+  const blocked = blocks.some(
+    (bh: any) =>
+      startDate < toSalonDateTime(date, bh.endTime) &&
+      endDate > toSalonDateTime(date, bh.startTime),
+  );
+  if (blocked) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'The selected time is blocked. Please choose a different time.',
+      'BOOKING_SLOT_BLOCKED',
     );
   }
 };

@@ -249,6 +249,7 @@ const reconcileFinancialOperationForAdmin = catchAsync(async (req, res) => {
   });
 });
 
+// Public: legal texts the checkout shows (empty strings = not supplied yet).
 const BookingController = {
   createBooking,
   getCustomerBookings,

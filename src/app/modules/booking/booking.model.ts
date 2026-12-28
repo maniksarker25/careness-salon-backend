@@ -77,7 +77,7 @@ const BookingSchema = new Schema<IBooking>(
     // set when staff marks the customer as a no-show; pay-on-shop no-shows
     // never collect payment, so they must not count as revenue
     isNoShow: { type: Boolean, default: false },
-    // customer cancelled a pay-at-salon booking less than 2 hours before start
+    // customer cancelled a pay-at-salon booking less than 24 hours before start
     isShortNoticeCancellation: { type: Boolean, default: false },
     // True only while this row occupies the staff slot (pending or booked).
     // Cleared on complete/cancel so the partial unique index releases the time.
@@ -88,6 +88,9 @@ const BookingSchema = new Schema<IBooking>(
     // Proof that the customer accepted the terms and privacy policy.
     termsAcceptedAt: { type: Date },
     termsVersion: { type: String, trim: true, maxlength: 50 },
+    // § 356 (5) BGB: customer asked the salon to start before the withdrawal
+    // period ends and knows the right lapses on full performance (CR-05).
+    withdrawalWaiverAt: { type: Date },
     pendingRequest: { type: pendingRequestSchema, default: null },
   },
   {

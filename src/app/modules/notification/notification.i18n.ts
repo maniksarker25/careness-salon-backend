@@ -41,11 +41,11 @@ const de: Dict = {
   }),
   REMINDER_24H: (v) => ({
     title: 'Erinnerung an Ihren Termin',
-    body: `Morgen um ${v.time} Uhr haben Sie einen Termin bei ${v.shop} (${v.service}).`,
+    body: `Morgen um ${v.time} Uhr haben Sie einen Termin bei ${v.shop} (${v.service}). Eine kostenfreie Stornierung oder Verschiebung ist ab jetzt nicht mehr möglich.${v.payOnShop ? ' Falls Sie nicht kommen können, sagen Sie den Termin bitte trotzdem in der App ab.' : ''}`,
   }),
   REMINDER_2H: (v) => ({
     title: 'Ihr Termin beginnt bald',
-    body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'Eine Verschiebung ist ab jetzt nicht mehr möglich. Falls Sie nicht kommen können, stornieren Sie den Termin bitte in der App.' : 'Änderungen oder Stornierungen sind ab jetzt nicht mehr möglich.'}`,
+    body: `In 2 Stunden um ${v.time} Uhr: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'Falls Sie nicht kommen können, sagen Sie den Termin bitte in der App ab.' : ''}`.trim(),
   }),
   DAILY_AGENDA: (v) => ({
     title: 'Ihre Termine heute',
@@ -141,11 +141,11 @@ const en: Dict = {
   }),
   REMINDER_24H: (v) => ({
     title: 'Appointment reminder',
-    body: `Tomorrow at ${v.time} you have an appointment at ${v.shop} (${v.service}).`,
+    body: `Tomorrow at ${v.time} you have an appointment at ${v.shop} (${v.service}). Free cancellation or rescheduling is no longer possible from now on.${v.payOnShop ? ' If you cannot make it, please still cancel the appointment in the app.' : ''}`,
   }),
   REMINDER_2H: (v) => ({
     title: 'Your appointment starts soon',
-    body: `In 2 hours at ${v.time}: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'Rescheduling is no longer possible from now on. If you cannot make it, please cancel the appointment in the app.' : 'Changes and cancellations are no longer possible from now on.'}`,
+    body: `In 2 hours at ${v.time}: ${v.shop}${v.address ? `, ${v.address}` : ''}. ${v.payOnShop ? 'If you cannot make it, please cancel the appointment in the app.' : ''}`.trim(),
   }),
   DAILY_AGENDA: (v) => ({
     title: 'Your appointments today',

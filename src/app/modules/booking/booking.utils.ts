@@ -4,7 +4,14 @@ import AppError from '../../error/appError';
 import { ENUM_BOOKING_STATUS, ENUM_PAYMENT_TYPE } from '../../utilities/enum';
 import Booking from './booking.model';
 
-export const BOOKING_MODIFY_CUTOFF_MS = 2 * 60 * 60 * 1000;
+/** Free cancellation / rescheduling window for customers (Build 13 R-02). */
+export const BOOKING_MODIFY_CUTOFF_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Minimum notice for a new customer appointment time: online payment and
+ * customer reschedule targets must be at least this far away.
+ */
+export const BOOKING_MIN_NOTICE_MS = 2 * 60 * 60 * 1000;
 
 export type BookingActor = 'customer' | 'client';
 
@@ -14,10 +21,13 @@ const msUntilStart = (booking: { startTime: Date | string }) =>
   new Date(booking.startTime).getTime() - Date.now();
 
 /**
- * Client rules (B-20). The 2 hour limit protects the salon, so it only binds
- * customers; the salon itself may cancel / reschedule any time before start.
- *   canCancel     = pay at salon || startsIn >= 2h
- *   canReschedule = startsIn >= 2h
+ * Customer rules (B-20, window 24h since Build 13). The window protects the
+ * salon, so it only binds customers; the salon itself may cancel / reschedule
+ * any time before start.
+ *   canCancel     = pay at salon || startsIn >= 24h
+ *   canReschedule = startsIn >= 24h
+ * A late pay-at-salon cancellation stays possible (it frees the slot) but is
+ * recorded as short-notice; the amount is owed to the salon under the T&C.
  */
 export const customerCanCancel = (booking: RuleBooking) =>
   booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP ||
@@ -26,7 +36,7 @@ export const customerCanCancel = (booking: RuleBooking) =>
 export const customerCanReschedule = (booking: RuleBooking) =>
   msUntilStart(booking) >= BOOKING_MODIFY_CUTOFF_MS;
 
-/** Whether the 2 hour limit applies to this request. */
+/** Whether the 24 hour window applies to this request. */
 export const isBoundByCutoff = (
   booking: RuleBooking,
   action: 'cancel' | 'reschedule',
@@ -62,21 +72,21 @@ export const assertBookingCanBeModified = (
   if (action === 'cancel' && !customerCanCancel(booking)) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
-      'Online-paid bookings can only be cancelled up to 2 hours before the booking start time.',
+      'Online-paid bookings can only be cancelled up to 24 hours before the booking start time.',
       'BOOKING_CANCEL_TOO_LATE',
     );
   }
   if (action === 'reschedule' && !customerCanReschedule(booking)) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
-      'You can only send a reschedule request at least 2 hours before the booking start time.',
+      'You can only send a reschedule request at least 24 hours before the booking start time.',
       'BOOKING_RESCHEDULE_TOO_LATE',
     );
   }
 };
 
 /**
- * When an open request lapses: requests bound by the 2 hour limit at the
+ * When an open request lapses: requests bound by the 24 hour window at the
  * cutoff, the others (salon requests, pay-at-salon cancellations) at start.
  */
 export const requestExpiryFor = (
@@ -92,7 +102,8 @@ export const requestExpiryFor = (
 
 /**
  * A new appointment time can never be in the past; customers must also pick
- * a time at least 2 hours away. The salon may choose any future time.
+ * a time at least 2 hours away (BOOKING_MIN_NOTICE_MS). The salon may choose
+ * any future time.
  */
 export const assertNewSlotAllowed = (
   newStart: Date,
@@ -106,7 +117,7 @@ export const assertNewSlotAllowed = (
       'BOOKING_NEW_SLOT_IN_PAST',
     );
   }
-  if (actor === 'customer' && msFromNow < BOOKING_MODIFY_CUTOFF_MS) {
+  if (actor === 'customer' && msFromNow < BOOKING_MIN_NOTICE_MS) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       'The new time slot must be at least 2 hours from now.',
@@ -117,7 +128,7 @@ export const assertNewSlotAllowed = (
 
 /**
  * New bookings: never in the past (for anyone, the salon included). Online
- * payment is not offered inside the 2 hour window (B-20); pay-at-salon and
+ * payment needs at least 2 hours notice (B-20); pay-at-salon and
  * salon (walk-in) bookings may start any time from now.
  */
 export const assertNewBookingStart = (start: Date, onlinePayment: boolean) => {
@@ -132,7 +143,7 @@ export const assertNewBookingStart = (start: Date, onlinePayment: boolean) => {
       'BOOKING_SLOT_IN_PAST',
     );
   }
-  if (onlinePayment && msFromNow < BOOKING_MODIFY_CUTOFF_MS) {
+  if (onlinePayment && msFromNow < BOOKING_MIN_NOTICE_MS) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
       'Online payment is only available for appointments at least 2 hours from now.',
