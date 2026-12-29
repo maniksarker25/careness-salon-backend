@@ -16,7 +16,8 @@ const userSchema = new Schema<TUser>(
       type: String,
       // required: true,
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        // permissive: long TLDs (.info, .berlin) and "+" are valid addresses
+        /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,
         'Please provide a valid email address',
       ],
     },
@@ -24,10 +25,27 @@ const userSchema = new Schema<TUser>(
       type: String,
       set: formatPhoneNumber,
     },
+    // absent for accounts created with Google / Apple sign-in
     password: {
       type: String,
-      required: true,
     },
+    hasPassword: { type: Boolean, default: true },
+    // R-05: linked Google / Apple identities
+    authProviders: {
+      type: [
+        {
+          _id: false,
+          provider: { type: String, enum: ['google', 'apple'], required: true },
+          providerUserId: { type: String, required: true },
+          email: { type: String },
+          isPrivateEmail: { type: Boolean, default: false },
+          linkedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: undefined,
+    },
+    // encrypted Apple refresh token, revoked on account deletion
+    appleRefreshToken: { type: String, select: false },
 
     passwordChangedAt: {
       type: Date,
@@ -94,12 +112,23 @@ const userSchema = new Schema<TUser>(
 userSchema.pre('save', async function (next) {
   // eslint-disable-next-line @typescript-eslint/no-this-alias
   const user = this;
-  user.password = await bcrypt.hash(
-    user.password,
-    Number(config.bcrypt_salt_rounds),
-  );
+  if (user.isModified('password') && user.password) {
+    user.password = await bcrypt.hash(
+      user.password,
+      Number(config.bcrypt_salt_rounds),
+    );
+  }
   next();
 });
+
+// one account per Google / Apple identity
+userSchema.index(
+  { 'authProviders.provider': 1, 'authProviders.providerUserId': 1 },
+  {
+    unique: true,
+    partialFilterExpression: { 'authProviders.providerUserId': { $exists: true } },
+  },
+);
 
 userSchema.post('save', function (doc, next) {
   doc.password = '';
@@ -114,6 +143,7 @@ userSchema.statics.isPasswordMatched = async function (
   plainPasswords: string,
   hashPassword: string,
 ) {
+  if (!plainPasswords || !hashPassword) return false;
   return await bcrypt.compare(plainPasswords, hashPassword);
 };
 userSchema.statics.isJWTIssuedBeforePasswordChange = async function (

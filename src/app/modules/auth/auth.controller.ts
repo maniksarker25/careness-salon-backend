@@ -3,6 +3,7 @@ import httpStatus from 'http-status';
 import catchAsync from '../../utilities/catchasync';
 import sendResponse from '../../utilities/sendResponse';
 import authServices from './auth.services';
+import socialAuthServices from './socialAuth.service';
 
 const loginUser = catchAsync(async (req, res) => {
   const result = await authServices.loginUserIntoDB(req.body);
@@ -10,6 +11,27 @@ const loginUser = catchAsync(async (req, res) => {
     statusCode: httpStatus.OK,
     success: true,
     message: 'User login successfully',
+    data: result,
+  });
+});
+
+// R-05 Google / Apple sign-in (customer + shop owner)
+const socialLogin = catchAsync(async (req, res) => {
+  const result = await socialAuthServices.socialLogin(req.body, getEmailLang(req));
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'User login successfully',
+    data: result,
+  });
+});
+
+const getLoginMethods = catchAsync(async (req, res) => {
+  const result = await socialAuthServices.getLoginMethods(req.user.id);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Login methods retrieved successfully',
     data: result,
   });
 });
@@ -86,6 +108,8 @@ const resendResetCode = catchAsync(async (req, res) => {
 });
 
 const authControllers = {
+  socialLogin,
+  getLoginMethods,
   loginUser,
   changePassword,
   refreshToken,

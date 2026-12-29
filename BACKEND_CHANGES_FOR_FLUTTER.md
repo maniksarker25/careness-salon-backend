@@ -216,6 +216,30 @@ Terms আর Privacy page-এ Customer / Salon owner toggle আছে; `?type=` 
 
 ---
 
+## 🔴 12. Google / Apple Sign-In (customer + salon)
+
+**নতুন endpoint:** `POST /auth/social-login`
+- Body: `provider` (`google` | `apple`), `idToken`, `role` (`customer` | `client`, sign-in screen-এ optional), Apple-এ `nonce` (raw) + `authorizationCode`, optional `firstName` / `lastName`, `playerId`, `platform`.
+- Server Google/Apple-এর public key দিয়ে `idToken` verify করে (signature, issuer, audience, expiry, `email_verified`)। App-এর পাঠানো email কখনো ব্যবহার হয় না।
+- Response: email login-এর মতোই `accessToken` + `refreshToken`, সাথে `isNewUser`, আর salon হলে `isShopInfoProvided` + `totalStaff`।
+- Account: আগে link করা identity → login; একই email + একই role → link করে login (unverified account-এর password মুছে যায়); অন্য role → `409 AUTH_ROLE_MISMATCH`; নতুন → verified account, password ছাড়া (salon: email sign-up-এর মতো inactive + default business hours)।
+- App-কে আবার জিজ্ঞেস করতে হয়: `AUTH_SOCIAL_ROLE_REQUIRED` (নতুন account, role নেই) আর `AUTH_SOCIAL_NAME_REQUIRED` (নাম নেই)। একই `idToken` দিয়ে আবার পাঠাও।
+- অন্যান্য error: `AUTH_SOCIAL_TOKEN_INVALID`, `AUTH_SOCIAL_EMAIL_UNVERIFIED`, `AUTH_SOCIAL_EMAIL_MISSING`, `AUTH_SOCIAL_ALREADY_LINKED`, `AUTH_ACCOUNT_BLOCKED`, `AUTH_ACCOUNT_DELETED`, `AUTH_SOCIAL_NOT_CONFIGURED`। Admin account social login করতে পারে না।
+
+**`GET /auth/login-methods`** (customer/client): `{ hasPassword, providers: [{ provider, email, isPrivateEmail, linkedAt }] }`।
+
+**পরিবর্তন:**
+- `POST /auth/login`: password নেই এমন account → `403 AUTH_USE_SOCIAL_LOGIN`।
+- `POST /auth/change-password`: password না থাকলে `oldPassword` খালি পাঠাও (প্রথম password set)। "Forgot password" দিয়েও password set করা যায়।
+- `PATCH /user/delete-account`: `{ password }` অথবা password না থাকলে `{ provider, idToken, nonce? }` (১০ মিনিটের মধ্যের নতুন token, linked account-এর হতে হবে)। Apple account delete হলে Apple token revoke হয়।
+- User model: `password` optional, নতুন `hasPassword`, `authProviders[]`, `appleRefreshToken` (encrypted)। Email validation এখন লম্বা TLD (`.info`, `.berlin`) আর `+` সহ address মানে।
+
+**Env (backend):** `GOOGLE_CLIENT_IDS` (web + iOS client id, comma-separated), `APPLE_CLIENT_IDS` (default `com.mmemmo.careness`), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (.p8), `SOCIAL_TOKEN_SECRET`। Google id না থাকলে Google login `AUTH_SOCIAL_NOT_CONFIGURED` দেয়; Apple key না থাকলে login চলে, কিন্তু delete-এ revoke হয় না।
+
+**App Action:** done (sign-in + sign-up buttons, role/name dialog, "Passwort festlegen", delete re-auth)। App env: `GOOGLE_SERVER_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`; iOS `Keys.xcconfig`: `GOOGLE_REVERSED_CLIENT_ID`।
+
+---
+
 ## Quick Summary Table
 
 | # | Feature | Endpoint(s) | App Action Needed |
@@ -231,3 +255,4 @@ Terms আর Privacy page-এ Customer / Salon owner toggle আছে; `?type=` 
 | 9 | Separate legal texts per app + Imprint | `/manage/get-terms-conditions`, `/manage/get-privacy-policy`, `/manage/get-imprint` | 🔴 Use `?app=customer` / `?app=client`, add Imprint screen |
 | 10 | Public legal pages + support form | `POST /support/contact` | 🟡 Optional: link pages / use endpoint |
 | 11 | Verified reviews + fee release on cancel | `/rating/create`, `/user/delete-account` | 🔴 Show Rate only for completed bookings; show error messages |
+| 12 | Google / Apple sign-in | `POST /auth/social-login`, `GET /auth/login-methods`, `/auth/change-password`, `/user/delete-account` | ✅ Done in app |

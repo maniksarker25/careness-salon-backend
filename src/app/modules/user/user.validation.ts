@@ -75,10 +75,18 @@ const blockUnblockUserValidationSchema = z.object({
     status: z.enum(['blocked', 'in-progress']),
   }),
 });
+// password, or (accounts without password) a fresh Google / Apple ID token
 const deleteAccountValidationSchema = z.object({
-  body: z.object({
-    password: z.string({ required_error: 'Password is required' }),
-  }),
+  body: z
+    .object({
+      password: z.string().max(200).optional(),
+      provider: z.enum(['google', 'apple']).optional(),
+      idToken: z.string().max(8000).optional(),
+      nonce: z.string().max(200).optional(),
+    })
+    .refine((b) => Boolean(b.password) || Boolean(b.provider && b.idToken), {
+      message: 'Password is required',
+    }),
 });
 
 const userValidations = {

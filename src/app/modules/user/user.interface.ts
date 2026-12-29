@@ -17,13 +17,24 @@ export type TNotificationPreferences = {
   marketing: TChannelPref;
 };
 
+export type TAuthProvider = {
+  provider: 'google' | 'apple';
+  providerUserId: string;
+  email?: string;
+  isPrivateEmail?: boolean;
+  linkedAt?: Date;
+};
+
 export interface TUser {
   // profileId: string;
   // id: string;
   _id: string;
   email: string;
   phoneNumber: string;
-  password: string;
+  password?: string;
+  hasPassword?: boolean;
+  authProviders?: TAuthProvider[];
+  appleRefreshToken?: string;
   passwordChangedAt?: Date;
   role: 'customer' | 'client' | 'admin' | 'superAdmin';
   status: 'in-progress' | 'blocked';

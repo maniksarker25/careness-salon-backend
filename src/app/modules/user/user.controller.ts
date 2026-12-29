@@ -109,7 +109,12 @@ const blockUnblockUser = catchAsync(async (req, res) => {
 const deleteAccount = catchAsync(async (req, res) => {
   const result = await deleteAccountData(
     { id: req.user.id, role: req.user.role },
-    req.body.password,
+    {
+      password: req.body.password,
+      provider: req.body.provider,
+      idToken: req.body.idToken,
+      nonce: req.body.nonce,
+    },
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,

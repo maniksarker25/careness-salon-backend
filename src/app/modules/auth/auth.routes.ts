@@ -19,6 +19,17 @@ router.post(
   authControllers.loginUser,
 );
 router.post(
+  '/social-login',
+  authLimiter,
+  validateRequest(authValidations.socialLoginValidationSchema),
+  authControllers.socialLogin,
+);
+router.get(
+  '/login-methods',
+  auth(USER_ROLE.customer, USER_ROLE.client),
+  authControllers.getLoginMethods,
+);
+router.post(
   '/change-password',
   auth(
     USER_ROLE.customer,

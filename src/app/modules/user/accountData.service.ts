@@ -18,6 +18,8 @@ import path from 'path';
 import httpStatus from 'http-status';
 import mongoose from 'mongoose';
 import AppError from '../../error/appError';
+import { assertSocialReauth, revokeSocialTokens } from '../auth/socialAuth.service';
+import { TSocialProvider } from '../auth/socialAuth.verify';
 import { ENUM_BOOKING_STATUS } from '../../utilities/enum';
 import sendEmail from '../../utilities/sendEmail';
 import buildNotificationEmail from '../../mailTemplete/notificationEmail';
@@ -78,6 +80,14 @@ export const buildAccountExport = async (actor: Actor) => {
     'email', 'role', 'status', 'isVerified', 'language', 'timezoneOffset',
     'notificationPreferences', 'createdAt', 'updatedAt',
   ]);
+  if (account) {
+    (account as any).hasPassword = Boolean((user as any).password);
+    (account as any).linkedSignIns = ((user as any).authProviders || []).map((p: any) => ({
+      provider: p.provider,
+      email: p.email,
+      linkedAt: p.linkedAt,
+    }));
+  }
   const profileData = profile
     ? Object.fromEntries(
         Object.entries(profile as Record<string, unknown>).filter(
@@ -349,12 +359,24 @@ const deleteClientData = async (client: any) => {
 };
 
 /** Art. 17: deletes the account; statutory records are blocked instead. */
-export const deleteAccountData = async (actor: Actor, password: string) => {
+export type TDeleteConfirmation = {
+  password?: string;
+  // accounts without a password confirm with a fresh Google / Apple token
+  provider?: TSocialProvider;
+  idToken?: string;
+  nonce?: string;
+};
+
+export const deleteAccountData = async (actor: Actor, confirm: TDeleteConfirmation) => {
   const user = await User.findById(actor.id).select('+password');
   if (!user) throw new AppError(httpStatus.NOT_FOUND, 'User not found');
-  const isMatch = await User.isPasswordMatched(password, user.password);
-  if (!isMatch) {
-    throw new AppError(httpStatus.FORBIDDEN, 'Password does not match', 'AUTH_INVALID_PASSWORD');
+  if (user.password) {
+    const isMatch = await User.isPasswordMatched(confirm.password as string, user.password);
+    if (!isMatch) {
+      throw new AppError(httpStatus.FORBIDDEN, 'Password does not match', 'AUTH_INVALID_PASSWORD');
+    }
+  } else {
+    await assertSocialReauth(user, confirm);
   }
 
   let result = { retained: 0, stripped: 0 };
@@ -367,6 +389,8 @@ export const deleteAccountData = async (actor: Actor, password: string) => {
   } else {
     throw new AppError(httpStatus.FORBIDDEN, 'Admin accounts cannot be deleted here');
   }
+  // Sign in with Apple: revoke our access at Apple (guideline 5.1.1(v))
+  await revokeSocialTokens(user._id);
   await User.deleteOne({ _id: user._id });
 
   return {

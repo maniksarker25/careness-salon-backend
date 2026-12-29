@@ -102,6 +102,23 @@ const registerCustomer = async (
   }
 };
 
+// Default shop hours for a new salon: Mon-Sat 09:00-18:00, Sunday closed
+export const createDefaultBusinessHours = async (
+  shopId: unknown,
+  session?: mongoose.ClientSession,
+) => {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const hours = days.map((day) => ({
+    day,
+    openTime: '09:00',
+    closeTime: '18:00',
+    isClosed: day === 'Sunday',
+    entityId: shopId,
+    entityType: 'Shop',
+  }));
+  await BusinessHour.create(hours, { session, ordered: true });
+};
+
 const registerClient = async (
   password: string,
   confirmPassword: string,
@@ -142,43 +159,7 @@ const registerClient = async (
     };
     const client = await Client.create([clientPayload], { session });
 
-    // Define default business hours (Sunday closed, other days 9:00 AM - 6:00 PM)
-    const defaultBusinessHours = [
-      { day: 'Monday', openTime: '09:00', closeTime: '18:00', isClosed: false },
-      {
-        day: 'Tuesday',
-        openTime: '09:00',
-        closeTime: '18:00',
-        isClosed: false,
-      },
-      {
-        day: 'Wednesday',
-        openTime: '09:00',
-        closeTime: '18:00',
-        isClosed: false,
-      },
-      {
-        day: 'Thursday',
-        openTime: '09:00',
-        closeTime: '18:00',
-        isClosed: false,
-      },
-      { day: 'Friday', openTime: '09:00', closeTime: '18:00', isClosed: false },
-      {
-        day: 'Saturday',
-        openTime: '09:00',
-        closeTime: '18:00',
-        isClosed: false,
-      },
-      { day: 'Sunday', openTime: '09:00', closeTime: '18:00', isClosed: true },
-    ].map((hour) => ({
-      ...hour,
-      entityId: client[0]._id, // Associate business hours with the created client
-      entityType: 'Shop', // Assuming client is a Shop entity
-    }));
-
-    // Create default business hours for the client
-    await BusinessHour.create(defaultBusinessHours, { session, ordered: true });
+    await createDefaultBusinessHours(client[0]._id, session);
 
     sendEmail({
       email: user[0].email,

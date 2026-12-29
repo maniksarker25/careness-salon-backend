@@ -3,7 +3,6 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import httpStatus from 'http-status';
 import { JwtPayload } from 'jsonwebtoken';
-import mongoose from 'mongoose';
 import config from '../../config';
 import AppError from '../../error/appError';
 import resetPasswordEmailBody, {
@@ -18,10 +17,10 @@ import Customer from '../customer/customer.model';
 import { upsertDevice } from '../device/device.service';
 import SuperAdmin from '../superAdmin/superAdmin.model';
 import { USER_ROLE } from '../user/user.constant';
-import { TUser, TUserRole } from '../user/user.interface';
+import { TUserRole } from '../user/user.interface';
 import { User } from '../user/user.model';
 import { createToken, verifyToken } from '../user/user.utils';
-import { ILoginWithGoogle, TLoginUser } from './auth.interface';
+import { TLoginUser } from './auth.interface';
 
 const generateVerifyCode = (): number => {
   return crypto.randomInt(1000, 10000);
@@ -63,8 +62,16 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
       'AUTH_NOT_VERIFIED',
     );
   }
+  // account created with Google / Apple and no password set yet
+  if (!user.password) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'Please sign in with Google or Apple, or set a password via "Forgot password"',
+      'AUTH_USE_SOCIAL_LOGIN',
+    );
+  }
   // checking if the password is correct ----
-  if (!(await User.isPasswordMatched(payload?.password, user?.password))) {
+  if (!(await User.isPasswordMatched(payload?.password, user?.password as string))) {
     throw new AppError(
       httpStatus.FORBIDDEN,
       'Password do not match',
@@ -123,90 +130,6 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
   };
 };
 
-const loginWithGoogle = async (payload: ILoginWithGoogle) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
-    // Check if the user already exists
-    const isExistUser = await User.findOne(
-      { email: payload.email },
-      { isVerified: true },
-    ).session(session);
-
-    // If user exists, create JWT and return tokens
-    if (isExistUser) {
-      const jwtPayload = {
-        id: isExistUser._id,
-        email: isExistUser.email,
-        role: isExistUser.role as TUserRole,
-      };
-
-      const accessToken = createToken(
-        jwtPayload,
-        config.jwt_access_secret as string,
-        config.jwt_access_expires_in as string,
-      );
-      const refreshToken = createToken(
-        jwtPayload,
-        config.jwt_refresh_secret as string,
-        config.jwt_refresh_expires_in as string,
-      );
-
-      await session.commitTransaction();
-      session.endSession();
-      return { accessToken, refreshToken };
-    }
-
-    // If user doesn't exist, create a new user
-    const userDataPayload: Partial<TUser> = {
-      email: payload.email,
-      role: USER_ROLE.customer,
-      isVerified: true,
-    };
-
-    const createUser = await User.create([userDataPayload], { session });
-
-    const customerData = {
-      name: payload.name,
-      email: payload.email,
-      profile_image: payload.profile_image,
-      user: createUser[0]._id,
-    };
-
-    await Customer.create([customerData], {
-      session,
-    });
-
-    // Create JWT tokens
-    const jwtPayload = {
-      id: createUser[0]._id,
-      email: createUser[0].email,
-      role: createUser[0].role as TUserRole,
-    };
-
-    const accessToken = createToken(
-      jwtPayload,
-      config.jwt_access_secret as string,
-      config.jwt_access_expires_in as string,
-    );
-    const refreshToken = createToken(
-      jwtPayload,
-      config.jwt_refresh_secret as string,
-      config.jwt_refresh_expires_in as string,
-    );
-
-    await session.commitTransaction();
-    session.endSession();
-
-    return { accessToken, refreshToken };
-  } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
-    throw error;
-  }
-};
-
 // change password
 const changePasswordIntoDB = async (
   userData: JwtPayload,
@@ -235,8 +158,16 @@ const changePasswordIntoDB = async (
     throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked');
   }
 
-  if (!(await User.isPasswordMatched(payload?.oldPassword, user?.password))) {
-    throw new AppError(httpStatus.FORBIDDEN, 'Password do not match');
+  // social accounts without a password set their first one here
+  if (
+    user.password &&
+    !(await User.isPasswordMatched(payload?.oldPassword, user.password))
+  ) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'Password do not match',
+      'AUTH_INVALID_PASSWORD',
+    );
   }
   //hash new password
   const newHashedPassword = await bcrypt.hash(
@@ -250,6 +181,7 @@ const changePasswordIntoDB = async (
     },
     {
       password: newHashedPassword,
+      hasPassword: true,
       passwordChangedAt: new Date(),
     },
     {
@@ -421,6 +353,7 @@ const resetPassword = async (payload: {
     },
     {
       password: newHashedPassword,
+      hasPassword: true,
       passwordChangedAt: new Date(),
       isResetVerified: false,
       resetCode: null,
@@ -488,7 +421,6 @@ const authServices = {
   resetPassword,
   verifyResetOtp,
   resendResetCode,
-  loginWithGoogle,
 };
 
 export default authServices;

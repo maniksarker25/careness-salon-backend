@@ -48,6 +48,25 @@ export default {
     from_email: process.env.RESEND_FROM_EMAIL,
     name: process.env.SERVICE_NAME,
   },
+  // R-05 Google / Apple sign-in
+  social: {
+    // every OAuth client id whose ID tokens we accept (web/server, iOS, Android)
+    google_client_ids: (process.env.GOOGLE_CLIENT_IDS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    // Apple "aud" = iOS bundle id
+    apple_client_ids: (process.env.APPLE_CLIENT_IDS || 'com.mmemmo.careness')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    apple_team_id: process.env.APPLE_TEAM_ID,
+    apple_key_id: process.env.APPLE_KEY_ID,
+    // contents of the .p8 key; "\n" sequences are turned into new lines
+    apple_private_key: process.env.APPLE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+    // encrypts stored Apple refresh tokens (any long random string)
+    token_secret: process.env.SOCIAL_TOKEN_SECRET,
+  },
   onesignal: {
     appId: process.env.ONESIGNAL_APP_ID,
     apiKey: process.env.ONESIGNAL_API_KEY,
