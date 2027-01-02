@@ -48,14 +48,16 @@ const updateClientStatus = catchAsync(async (req, res) => {
 });
 
 const getNearbyShop = catchAsync(async (req, res) => {
-  const result = await ClientServices.getNearbyShopWithTime(
+  const { result, meta } = await ClientServices.getNearbyShopWithTime(
     req?.user?.profileId,
     req.query,
   );
+  // data stays a plain array for old app builds; meta only when paged
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: 'Shop retrieved successfully',
+    meta,
     data: result,
   });
 });

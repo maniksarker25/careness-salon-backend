@@ -220,6 +220,8 @@ const updateClientStatus = async (id: string, status: string) => {
   }
 };
 
+const MAX_SHOP_PAGE_SIZE = 100;
+
 const getNearbyShopWithTime = async (
   customerId: string | undefined,
   query: Record<string, any>,
@@ -266,6 +268,15 @@ const getNearbyShopWithTime = async (
 
   pipeline.push({ $match: matchStage });
 
+  // Paging only for small page sizes: old app builds send take=1200000 for "all"
+  const pageSize = Number(query.limit ?? query.take);
+  const paginate =
+    Number.isFinite(pageSize) && pageSize > 0 && pageSize <= MAX_SHOP_PAGE_SIZE;
+  const page = Math.max(1, Math.floor(Number(query.page)) || 1);
+  const countPromise = paginate
+    ? Client.aggregate([...pipeline, { $count: 'total' }])
+    : null;
+
   pipeline.push({
     $addFields: {
       estimatedTime: {
@@ -292,12 +303,18 @@ const getNearbyShopWithTime = async (
     });
 
     pipeline.push({
-      $sort: { ratingRatio: -1 },
+      $sort: { ratingRatio: -1, _id: 1 },
     });
   } else if (query.latitude && query.longitude) {
     pipeline.push({
-      $sort: { distance: 1 },
+      $sort: { distance: 1, _id: 1 },
     });
+  } else if (paginate) {
+    pipeline.push({ $sort: { _id: 1 } }); // stable order across pages
+  }
+
+  if (paginate) {
+    pipeline.push({ $skip: (page - 1) * pageSize }, { $limit: pageSize });
   }
 
   if (isValidCustomerId) {
@@ -373,10 +390,22 @@ const getNearbyShopWithTime = async (
     {} as Record<string, number>,
   );
 
-  return result.map((shop) => ({
+  const shops = result.map((shop) => ({
     ...shop,
     discountPercentage: discountMap[shop._id.toString()] || 0,
   }));
+
+  if (!countPromise) return { result: shops };
+  const total = (await countPromise)[0]?.total ?? 0;
+  return {
+    result: shops,
+    meta: {
+      page,
+      limit: pageSize,
+      total,
+      totalPage: Math.ceil(total / pageSize),
+    },
+  };
 };
 // German currency format, e.g. 5 -> "5,00 €"
 const formatEuro = (amount: number | undefined | null) =>
