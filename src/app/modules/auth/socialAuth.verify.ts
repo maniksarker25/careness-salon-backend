@@ -141,7 +141,8 @@ export const verifySocialIdentity = async (input: {
     if (!input.nonce || !claims.nonce || claims.nonce !== sha256Hex(input.nonce)) {
       throw invalidToken('nonce');
     }
-  } else if (claims.nonce && (!input.nonce || claims.nonce !== input.nonce)) {
+  } else if (input.nonce && claims.nonce !== input.nonce) {
+    // Google iOS SDK adds its own nonce when the app sends none; check it only if one was sent
     throw invalidToken('nonce');
   }
 
