@@ -61,14 +61,16 @@ router.patch(
 );
 router.patch(
   '/delete-account',
-  auth(USER_ROLE.customer, USER_ROLE.client),
+  // also for salons still waiting for activation (App Store: in-app deletion for every account)
+  authWithoutActive(USER_ROLE.customer, USER_ROLE.client),
   validateRequest(userValidations.deleteAccountValidationSchema),
   userControllers.deleteAccount,
 );
 // L-06 (Art. 15/20 GDPR): JSON export of all account data, sent by e-mail
 router.post(
   '/export-data',
-  auth(USER_ROLE.customer, USER_ROLE.client),
+  // also for salons still waiting for activation (App Store: in-app deletion for every account)
+  authWithoutActive(USER_ROLE.customer, USER_ROLE.client),
   userControllers.exportAccountData,
 );
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import validateRequest from '../../middlewares/validateRequest';
 
 import auth from '../../middlewares/auth';
+import authWithoutActive from '../../middlewares/authWithoutActive';
 import authControllers from './auth.controller';
 import { USER_ROLE } from '../user/user.constant';
 import authValidations from './auth.validation';
@@ -26,7 +27,7 @@ router.post(
 );
 router.get(
   '/login-methods',
-  auth(USER_ROLE.customer, USER_ROLE.client),
+  authWithoutActive(USER_ROLE.customer, USER_ROLE.client),
   authControllers.getLoginMethods,
 );
 router.post(
