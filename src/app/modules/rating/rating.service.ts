@@ -21,9 +21,7 @@ const createRating = async (customerId: string, payload: IRating) => {
     throw new AppError(httpStatus.NOT_FOUND, 'Staff not found');
   }
 
-  // Verified reviews only (§ 5b Abs. 3 UWG): the customer must have a
-  // completed visit (not a no-show) at this salon with this staff member, and
-  // can leave one review per completed visit to the salon.
+  // § 5b Abs. 3 UWG verified reviews: one per completed visit (not no-show) with this staff
   const visitFilter = {
     customerId,
     shopId: payload.shop,
@@ -91,7 +89,6 @@ const createRating = async (customerId: string, payload: IRating) => {
   return result;
 };
 
-// get sob rating
 const getSobRating = async (shopId: string, query: Record<string, any>) => {
   const sobRatingQuery = new QueryBuilder(
     Rating.find({ shop: shopId }).populate({

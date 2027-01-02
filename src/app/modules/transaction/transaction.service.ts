@@ -54,9 +54,7 @@ const payoutStatusOfPayment = (status?: string) => {
 /** Adds typeKey, direction, customerName, paymentMethod, platformFee, payoutStatus and bookingDate. */
 const enrichShopTransactions = async (shopId: string, items: any[]) => {
   const rows = items.map((t) => (t?.toObject ? t.toObject() : t));
-  // A booking payment row references its booking exactly: pay-on-shop rows use
-  // `payonshop-<bookingId>`, online rows the booking's Stripe payment intent
-  // (older rows: checkout session id).
+  // rows map to bookings exactly: `payonshop-<bookingId>` or Stripe payment intent / session id
   const bookingRows = rows.filter((t) => t.type === 'Booking');
   // refund rows reference the Stripe refund; map them to their booking
   const refundIds = rows

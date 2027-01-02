@@ -7,27 +7,19 @@ dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-// All salons currently operate in Germany. Business hours, block hours and
-// booking times are entered/displayed in this timezone, regardless of the
-// server's own timezone.
+// all salons are in Germany; times are interpreted in this zone, not the server's
 export const SALON_TIMEZONE = 'Europe/Berlin';
 
-/**
- * Combines a "YYYY-MM-DD" date and "HH:mm" time, both expressed in the
- * salon's local timezone, into the correct absolute UTC instant.
- * Handles the CET/CEST (Europe/Berlin) DST offset automatically.
- */
+/** Salon-local "YYYY-MM-DD" + "HH:mm" to UTC instant (DST-aware). */
 export const toSalonDateTime = (date: string | Date, time: string): Date => {
   const dateStr =
     typeof date === 'string' ? date.slice(0, 10) : dayjs(date).format('YYYY-MM-DD');
   return dayjs.tz(`${dateStr} ${time}`, 'YYYY-MM-DD HH:mm', SALON_TIMEZONE).toDate();
 };
 
-/** "HH:mm" (24h) of the given instant, as seen in the salon's local timezone. */
 export const formatSalonTime = (date: Date): string =>
   dayjs(date).tz(SALON_TIMEZONE).format('HH:mm');
 
-/** "YYYY-MM-DD" calendar date of the given instant in the salon's local timezone. */
 export const formatSalonDate = (date: Date = new Date()): string =>
   dayjs(date).tz(SALON_TIMEZONE).format('YYYY-MM-DD');
 
@@ -39,10 +31,7 @@ export const isValidDateOnly = (value: unknown): value is string =>
   DATE_ONLY_REGEX.test(value) &&
   dayjs.utc(value, 'YYYY-MM-DD', true).isValid();
 
-/**
- * Weekday name ("Monday"...) of a calendar date. A "YYYY-MM-DD" date has the
- * same weekday everywhere, so this is independent of the server timezone.
- */
+/** Weekday name of a calendar date (timezone independent). */
 export const getSalonWeekday = (date: string | Date): string => {
   const dateStr =
     typeof date === 'string' ? date.slice(0, 10) : formatSalonDate(date);
@@ -57,12 +46,7 @@ export const getUpcomingSalonDates = (count: number): string[] => {
   );
 };
 
-/* -------------------------------------------------------------------------- */
-/* Calendar ranges (salon local time)                                          */
-/* -------------------------------------------------------------------------- */
-// Use these instead of `setHours(0,0,0,0)` / `new Date(year, month, 1)`, which
-// silently depend on the server's own timezone. Each returns a real UTC
-// instant (Date) that is correct for Europe/Berlin, including DST days.
+// Use instead of setHours/new Date(y, m), which depend on the server timezone
 
 type SalonUnit = 'day' | 'month' | 'year';
 
@@ -91,10 +75,6 @@ export const endOfSalonYear = (year: number): Date =>
     .tz(`${year}-12-31 00:00`, 'YYYY-MM-DD HH:mm', SALON_TIMEZONE)
     .endOf('day')
     .toDate();
-
-/* -------------------------------------------------------------------------- */
-/* Human readable formatting (salon local time)                                */
-/* -------------------------------------------------------------------------- */
 
 /** "DD/MM/YY" of the instant in salon time, e.g. "12/02/24". */
 export const formatSalonDisplayDate = (date: Date): string =>
@@ -134,12 +114,7 @@ export type SalonTimeRange =
   | 'this-year'
   | 'last-year';
 
-/**
- * [start, end] (both inclusive instants) of a named salon-local period, or
- * null for an unknown / missing value (= all time). Weeks run Monday-Sunday;
- * `last-month` / `last-year` are the real previous calendar month / year.
- * Built from calendar dates, so DST changes inside the period are handled.
- */
+/** [start, end] of a salon-local period (weeks Mon-Sun), null = all time. */
 export const salonRangeFor = (
   range: unknown,
   now: Date = new Date(),

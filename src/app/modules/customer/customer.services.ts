@@ -7,10 +7,9 @@ import { User } from '../user/user.model';
 import { UserStatus } from '../user/user.constant';
 import { ICompleteCustomer, ICustomer } from './customer.interface';
 
-//!TODO: need to get total speeding for this customer ----
+// TODO: get total spending for this customer
 const getAllCustomer = async (query: Record<string, any>) => {
-  // `status` lives on the User document, not on Customer, so translate it
-  // into a filter on the linked user ids instead of passing it through.
+  // `status` lives on User, so filter by linked user ids
   const { status, ...restQuery } = query;
   const baseFilter: Record<string, any> = {};
   if (status) {

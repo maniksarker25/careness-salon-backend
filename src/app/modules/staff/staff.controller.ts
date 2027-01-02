@@ -38,7 +38,6 @@ const updateStaff = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// delete staff
 const deleteStaff = catchAsync(async (req, res) => {
   const result = await StaffServices.deleteStaffFromDB(
     req.user.profileId,
@@ -51,7 +50,6 @@ const deleteStaff = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// get all staff
 const getAllStaff = catchAsync(async (req, res) => {
   const result = await StaffServices.getAllStaff(req.query);
   sendResponse(res, {
@@ -61,7 +59,6 @@ const getAllStaff = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// get my staff
 const getMyStaff = catchAsync(async (req, res) => {
   const result = await StaffServices.getMyStaff(req.user?.profileId);
   sendResponse(res, {
@@ -81,7 +78,6 @@ const getShopStaffs = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// get single staff
 const getSingleStaff = catchAsync(async (req, res) => {
   const result = await StaffServices.getSingleStaff(req.params.id);
   sendResponse(res, {
@@ -91,7 +87,6 @@ const getSingleStaff = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// get available staff
 const getAvailableStaff = catchAsync(async (req, res) => {
   const result = await StaffServices.getAvailableStaff(req.body);
   sendResponse(res, {

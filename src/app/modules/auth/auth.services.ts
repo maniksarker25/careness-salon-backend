@@ -70,7 +70,6 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
       'AUTH_USE_SOCIAL_LOGIN',
     );
   }
-  // checking if the password is correct ----
   if (!(await User.isPasswordMatched(payload?.password, user?.password as string))) {
     throw new AppError(
       httpStatus.FORBIDDEN,
@@ -104,7 +103,7 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
 
   const platform = payload?.platform ? payload?.platform : 'android';
 
-  // device register (IMPORTANT)
+  // device register
   if (payload.playerId) {
     await upsertDevice(profileId, payload.playerId, platform);
   }
@@ -130,7 +129,6 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
   };
 };
 
-// change password
 const changePasswordIntoDB = async (
   userData: JwtPayload,
   payload: {
@@ -169,7 +167,6 @@ const changePasswordIntoDB = async (
       'AUTH_INVALID_PASSWORD',
     );
   }
-  //hash new password
   const newHashedPassword = await bcrypt.hash(
     payload.newPassword,
     Number(config.bcrypt_salt_rounds),
@@ -227,7 +224,6 @@ const refreshToken = async (token: string) => {
   return { accessToken };
 };
 
-// forgot password
 const forgetPassword = async (email: string, lang: EmailLang = 'de') => {
   const user = await User.findOne({ email: email });
   if (!user) {
@@ -262,8 +258,6 @@ const forgetPassword = async (email: string, lang: EmailLang = 'de') => {
   return null;
 };
 
-// verify forgot otp
-
 const verifyResetOtp = async (email: string, resetCode: number) => {
   const user = await User.findOne({ email: email });
   if (!user) {
@@ -290,7 +284,6 @@ const verifyResetOtp = async (email: string, resetCode: number) => {
   return null;
 };
 
-// reset password
 const resetPassword = async (payload: {
   email: string;
   password: string;
@@ -328,25 +321,10 @@ const resetPassword = async (payload: {
   if (user.status === 'blocked') {
     throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked');
   }
-  // verify token -------------
-  // const decoded = jwt.verify(
-  //   token,
-  //   config.jwt_access_secret as string,
-  // ) as JwtPayload;
-  // // console.log(decoded.userId, payload.id);
-  // if (decoded?.userId !== payload?.email) {
-  //   throw new AppError(
-  //     httpStatus.FORBIDDEN,
-  //     'You are forbidden to access this',
-  //   );
-  // }
-
-  //hash new password
   const newHashedPassword = await bcrypt.hash(
     payload.password,
     Number(config.bcrypt_salt_rounds),
   );
-  // update the new password
   await User.findOneAndUpdate(
     {
       email: payload.email,

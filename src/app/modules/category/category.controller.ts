@@ -39,7 +39,6 @@ const getSpecificShopCategories = catchAsync(async (req, res) => {
 const updateCategory = catchAsync(async (req, res) => {
   const { files } = req;
 
-  // Check if files and store_image exist, and process multiple images
   if (files && typeof files === 'object' && 'category_image' in files) {
     req.body.image = files['category_image'][0].path;
   }
@@ -67,7 +66,6 @@ const getMyCategories = catchAsync(async (req, res) => {
   });
 });
 
-// delete category
 const deleteCategory = catchAsync(async (req, res) => {
   const result = await categoryService.deleteCategoryFromDB(
     req?.user?.profileId,
@@ -81,12 +79,9 @@ const deleteCategory = catchAsync(async (req, res) => {
   });
 });
 
-// sub category ------------------------------------------
-
 const createSubCategory = catchAsync(async (req, res) => {
   const { files } = req;
 
-  // Check if files and store_image exist, and process multiple images
   if (files && typeof files === 'object' && 'sub_category_image' in files) {
     req.body.image = files['sub_category_image'][0].path;
   }
@@ -106,7 +101,6 @@ const createSubCategory = catchAsync(async (req, res) => {
 const updateSubCategory = catchAsync(async (req, res) => {
   const { files } = req;
 
-  // Check if files and store_image exist, and process multiple images
   if (files && typeof files === 'object' && 'sub_category_image' in files) {
     req.body.image = files['sub_category_image'][0].path;
   }
@@ -124,7 +118,6 @@ const updateSubCategory = catchAsync(async (req, res) => {
   });
 });
 
-// get my sub categories
 const getMySubCategories = catchAsync(async (req, res) => {
   const result = await categoryService.getMySubCategoriesFromDB(
     req?.user?.profileId,
@@ -136,7 +129,6 @@ const getMySubCategories = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// delete sub category
 const deleteSubCategory = catchAsync(async (req, res) => {
   const result = await categoryService.deleteSubCategoryFromDB(
     req?.user?.profileId,

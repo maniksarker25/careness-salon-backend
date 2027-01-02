@@ -38,9 +38,9 @@ export const uploadFile = () => {
       } else if (file.fieldname === 'store_image') {
         uploadPath = 'uploads/images/store';
       } else if (file.fieldname === 'chat_images') {
-        uploadPath = 'uploads/images/chat-images'; // For chat images
+        uploadPath = 'uploads/images/chat-images';
       } else if (file.fieldname === 'chat_videos') {
-        uploadPath = 'uploads/video/chat-video'; // For chat videos
+        uploadPath = 'uploads/video/chat-video';
       } else {
         uploadPath = 'uploads';
       }
@@ -83,7 +83,6 @@ export const uploadFile = () => {
     ];
 
     if (file.fieldname === undefined) {
-      // Allow requests without any files
       cb(null, true);
     } else if (allowedFieldnames.includes(file.fieldname)) {
       if (allowedMimeTypes.includes(file.mimetype)) {

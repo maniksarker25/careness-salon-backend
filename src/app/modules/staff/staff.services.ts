@@ -14,7 +14,6 @@ const createStaffIntoDB = async (profileId: string, payload: IStaff) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    // Create staff with session
     const [staff] = await Staff.create([{ ...payload, shop: profileId }], {
       session,
       ordered: true,
@@ -53,23 +52,19 @@ const createStaffIntoDB = async (profileId: string, payload: IStaff) => {
       entityType: 'Staff',
     }));
 
-    // Create business hours with session
     await BusinessHour.create(defaultBusinessHours, { session, ordered: true });
 
-    // Commit the transaction if everything succeeded
     await session.commitTransaction();
     session.endSession();
 
     return staff;
   } catch (error) {
-    // Roll back any changes made in the transaction
     await session.abortTransaction();
     session.endSession();
     throw error;
   }
 };
 
-// update staff
 const updateStaffIntoDB = async (
   shopId: string,
   id: string,
@@ -135,11 +130,11 @@ const getAllStaff = async (query: Record<string, any>) => {
     const staffId = staff._id.toString();
     return {
       ...staff.toObject(),
-      totalSales: salesMap[staffId] || 0, // Add totalSales, defaulting to 0 if not found
+      totalSales: salesMap[staffId] || 0,
     };
   });
   if (query.sort === 'topSelling') {
-    staffWithSales.sort((a, b) => b.totalSales - a.totalSales); // Sort descending by totalSales
+    staffWithSales.sort((a, b) => b.totalSales - a.totalSales);
   }
   return {
     meta,
@@ -149,7 +144,6 @@ const getAllStaff = async (query: Record<string, any>) => {
 
 const getMyStaff = async (shopId: string) => {
   try {
-    // Fetch staff for the given shop
     const staffList = await Staff.find({ shop: shopId });
 
     return staffList;
@@ -159,7 +153,6 @@ const getMyStaff = async (shopId: string) => {
 };
 const getShopStaffs = async (shopId: string) => {
   try {
-    // Fetch staff for the given shop
     const staffList = await Staff.find({ shop: shopId }).select(
       'name specialty profile_image totalRating totalRatingCount',
     );
@@ -177,13 +170,11 @@ const getSingleStaff = async (staffId: string) => {
   }
 
   if (staff.services === 'all-services') {
-    // Return 'all-services' as is
     return {
       ...staff.toObject(),
       services: 'all-services',
     };
   } else if (Array.isArray(staff.services)) {
-    // Populate specific services
     const specificServices = await Service.find({
       _id: { $in: staff.services },
     }).select('serviceName');
@@ -192,17 +183,15 @@ const getSingleStaff = async (staffId: string) => {
       services: specificServices,
     };
   } else {
-    return staff.toObject(); // Return as is for unexpected cases
+    return staff.toObject();
   }
 };
 
-// get available staff
 const getAvailableStaff = async (payload: {
   shopId: string;
   services: string[];
 }) => {
   const { shopId, services } = payload;
-  // Find staff with matching shopId and whose services array includes all specified service IDs
   const result = await Staff.find({
     shop: shopId,
     $or: [{ services: { $all: services } }, { services: 'all-services' }],

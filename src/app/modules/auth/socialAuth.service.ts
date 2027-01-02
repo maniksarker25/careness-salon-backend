@@ -1,15 +1,7 @@
 /**
- * R-05 Google / Apple sign-in for customers and shop owners.
- *
- * Account resolution (identity comes only from the verified ID token):
- *  1. linked identity (provider + providerUserId)  -> sign in
- *  2. same e-mail, same role                         -> link identity, sign in
- *     (unverified e-mail account: its password is dropped, nobody proved it)
- *  3. same e-mail, other role                        -> AUTH_ROLE_MISMATCH
- *  4. nothing                                        -> create account (verified,
- *     no password, same profile + defaults as the e-mail sign-up)
- * Afterwards everything is identical to the e-mail login (same JWTs, device
- * registration, isShopInfoProvided / isProfileCompleted routing in the app).
+ * R-05 Google / Apple sign-in. Identity comes only from the verified ID token:
+ * linked identity, else same e-mail + role (an unverified account loses its password),
+ * else a new account. Another role gives AUTH_ROLE_MISMATCH.
  */
 import httpStatus from 'http-status';
 import config from '../../config';
@@ -164,7 +156,6 @@ const resolveUser = async (
   payload: TSocialLoginPayload,
   lang: EmailLang,
 ) => {
-  // 1. identity already linked
   const linked = await User.findOne({
     authProviders: {
       $elemMatch: { provider: id.provider, providerUserId: id.providerUserId },
@@ -180,7 +171,6 @@ const resolveUser = async (
     return linked;
   }
 
-  // 2./3. account with the same e-mail
   const existing = await User.findOne(emailFilter(id.email));
   if (existing) {
     if (payload.role && existing.role !== payload.role) throw roleMismatch();
@@ -198,8 +188,7 @@ const resolveUser = async (
       $set: { isVerified: true },
     };
     if (!existing.isVerified) {
-      // the password of a never-verified sign-up was not set by the e-mail
-      // owner (pre-registration attack): drop it
+      // an unverified sign-up's password may belong to an attacker: drop it
       update.$set = { isVerified: true, hasPassword: false };
       update.$unset = { password: 1, verifyCode: 1 };
     }
@@ -211,7 +200,6 @@ const resolveUser = async (
     return (await User.findById(existing._id))!;
   }
 
-  // 4. new account
   if (!payload.role) {
     // app asks "customer or salon?" and retries with the same ID token
     throw new AppError(
@@ -279,10 +267,7 @@ const getLoginMethods = async (userId: string) => {
 
 const REAUTH_MAX_AGE_S = 10 * 60;
 
-/**
- * Re-authentication for sensitive actions (account deletion) of accounts
- * without a password: a fresh ID token of a provider linked to this user.
- */
+/** Re-authentication for passwordless accounts: a fresh ID token of a linked provider. */
 export const assertSocialReauth = async (
   user: TUser,
   input: { provider?: TSocialProvider; idToken?: string; nonce?: string },

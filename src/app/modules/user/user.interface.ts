@@ -26,8 +26,6 @@ export type TAuthProvider = {
 };
 
 export interface TUser {
-  // profileId: string;
-  // id: string;
   _id: string;
   email: string;
   phoneNumber: string;
@@ -58,10 +56,7 @@ export interface TLoginUser {
 }
 
 export interface UserModel extends Model<TUser> {
-  // myStaticMethod(): number;
   isUserExists(email: string): Promise<TUser>;
-  //   isUserDeleted(email: string): Promise<boolean>;
-  //   isUserBlocked(email: string): Promise<boolean>;
   isPasswordMatched(
     plainPassword: string,
     hashPassword: string,

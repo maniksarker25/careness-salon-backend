@@ -42,8 +42,7 @@ const sendFromEvent = async (
   }
 };
 
-// booking events (created, confirmed, reschedule / cancel requests ...) are sent by
-// booking.notifications.ts through the dispatcher, not through this emitter.
+// booking events go through booking.notifications.ts, not this emitter
 
 appEventEmitter.on('shop.registered', (payload: NotificationPayload) =>
   sendFromEvent(

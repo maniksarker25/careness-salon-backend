@@ -90,7 +90,7 @@ const notificationSchema = new Schema(
 notificationSchema.index({ receiver: 1, isRead: 1 });
 notificationSchema.index({ receiver: 1, createdAt: -1 });
 
-//  auto delete after 30 days
+// auto delete after 30 days
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 2592000 });
 
 export default mongoose.model('Notification', notificationSchema);

@@ -42,7 +42,6 @@ router.delete(
   auth(USER_ROLE.client),
   categoryController.deleteCategory,
 );
-// sub category -------------------------------------
 router.post(
   '/create-sub-category',
   auth(USER_ROLE.client),

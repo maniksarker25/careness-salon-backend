@@ -23,7 +23,6 @@ const getDashboardMetaData = async () => {
   const currentMonthStart = startOfSalon('month');
   const lastMonthStart = startOfSalonMonthOffset(-1);
 
-  // Customer -----------
   const currentMonthCustomerCount = await Customer.countDocuments({
     createdAt: {
       $gte: currentMonthStart,
@@ -50,7 +49,6 @@ const getDashboardMetaData = async () => {
         )
       : 0;
 
-  // client --------------------
   const currentMonthClientCount = await Client.countDocuments({
     createdAt: {
       $gte: currentMonthStart,
@@ -74,8 +72,6 @@ const getDashboardMetaData = async () => {
             100,
         )
       : 0;
-
-  // service -------------
 
   const currentMonthServiceCount = await Service.countDocuments({
     createdAt: {
@@ -103,7 +99,6 @@ const getDashboardMetaData = async () => {
 
   const result = await calculateSalesAndProfit();
 
-  // total sales -------------
   const totalSalesChangeType =
     result.currentMonth.totalSales > result.previousMonth.totalSales
       ? 'increase'
@@ -117,7 +112,6 @@ const getDashboardMetaData = async () => {
         )
       : 0;
 
-  // total profit-----------------------
   const totalProfitChangeType =
     result.currentMonth.totalSales > result.previousMonth.totalSales
       ? 'increase'
@@ -156,13 +150,8 @@ const getDashboardMetaData = async () => {
 const ONLINE_PROFIT_RATE = 0.05;
 const PAY_ON_SHOP_PROFIT_RATE = 0.1;
 
-// Revenue is only recognized once the appointment is COMPLETED (or marked
-// no-show, which also ends as COMPLETED), for both payment types:
-//  - online: the customer already paid, so a completed/no-show booking is
-//    revenue (the shop is paid out and the platform keeps its fee);
-//  - pay-on-shop: revenue only if payment was actually collected, so a
-//    pay-on-shop no-show (isNoShow) counts as neither revenue nor pending.
-// A BOOKED booking has not happened yet, so it is pending for both types.
+// Revenue counts once COMPLETED (incl. no-show), except pay-on-shop no-shows (never paid).
+// BOOKED is pending.
 const isRecognized = {
   $and: [
     { $eq: ['$status', ENUM_BOOKING_STATUS.COMPLETED] },
@@ -236,9 +225,9 @@ const calculateSalesAndProfit = async () => {
           {
             $group: {
               _id: null,
-              totalSales: { $sum: '$recognizedAmount' }, // Overall recognized sales
-              pendingSales: { $sum: '$pendingAmount' }, // Overall pending (unpaid pay-on-shop) sales
-              totalProfit: { $sum: '$profit' }, // Overall total profit
+              totalSales: { $sum: '$recognizedAmount' },
+              pendingSales: { $sum: '$pendingAmount' },
+              totalProfit: { $sum: '$profit' },
             },
           },
         ],
@@ -251,9 +240,9 @@ const calculateSalesAndProfit = async () => {
           {
             $group: {
               _id: null,
-              totalSales: { $sum: '$recognizedAmount' }, // Current month recognized sales
-              pendingSales: { $sum: '$pendingAmount' }, // Current month pending sales
-              totalProfit: { $sum: '$profit' }, // Current month total profit
+              totalSales: { $sum: '$recognizedAmount' },
+              pendingSales: { $sum: '$pendingAmount' },
+              totalProfit: { $sum: '$profit' },
             },
           },
         ],
@@ -266,9 +255,9 @@ const calculateSalesAndProfit = async () => {
           {
             $group: {
               _id: null,
-              totalSales: { $sum: '$recognizedAmount' }, // Previous month recognized sales
-              pendingSales: { $sum: '$pendingAmount' }, // Previous month pending sales
-              totalProfit: { $sum: '$profit' }, // Previous month total profit
+              totalSales: { $sum: '$recognizedAmount' },
+              pendingSales: { $sum: '$pendingAmount' },
+              totalProfit: { $sum: '$profit' },
             },
           },
         ],
@@ -312,8 +301,6 @@ const calculateSalesAndProfit = async () => {
 };
 
 const getMonthlySalesAndProfitByYear = async (year: number) => {
-  // Calculate start and end dates for the given year
-  // Jan 1st 00:00 to Dec 31st 23:59:59.999 of the given year, in salon time
   const startDate = startOfSalonYear(year);
   const endDate = endOfSalonYear(year);
 
@@ -342,11 +329,10 @@ const getMonthlySalesAndProfitByYear = async (year: number) => {
       },
     },
     {
-      $sort: { '_id.month': 1 }, // Sort by month
+      $sort: { '_id.month': 1 },
     },
   ]);
 
-  // Map month numbers to names
   const monthNames = [
     'Jan',
     'Feb',
@@ -362,7 +348,6 @@ const getMonthlySalesAndProfitByYear = async (year: number) => {
     'Dec',
   ];
 
-  // Fill in missing months with default values
   const fullYearData = Array.from({ length: 12 }, (_, i) => {
     const monthIndex = i + 1;
     const monthData = data.find((d) => d._id.month === monthIndex) || {
@@ -378,7 +363,6 @@ const getMonthlySalesAndProfitByYear = async (year: number) => {
     };
   });
 
-  // Calculate total sales for the entire year
   const totalYearlySales = fullYearData.reduce(
     (sum, monthData) => sum + monthData.totalSales,
     0,

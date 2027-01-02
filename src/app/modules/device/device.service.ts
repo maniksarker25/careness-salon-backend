@@ -7,9 +7,7 @@ export const upsertDevice = async (
 ) => {
   if (!playerId) return;
 
-  // A OneSignal subscription belongs to one account on this app install.
-  // Delete its mapping to any previous account (e.g. a logout that never
-  // reached the server), so that account's pushes stop here (Q4).
+  // A push subscription belongs to one account: drop mappings to other accounts (Q4)
   await Device.deleteMany({ playerId, userId: { $ne: userId } });
 
   return await Device.findOneAndUpdate(

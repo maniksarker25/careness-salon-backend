@@ -15,7 +15,6 @@ import { User } from '../modules/user/user.model';
 import catchAsync from '../utilities/catchasync';
 import { captureClientContext } from '../utilities/clientContext';
 
-// make costume interface
 const getTokenFromHeader = (authorization?: string) => {
   if (!authorization) {
     return undefined;
@@ -27,13 +26,10 @@ const getTokenFromHeader = (authorization?: string) => {
 
 const auth = (...requiredRoles: TUserRole[]) => {
   return catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-    // check if the token is sent from client -----
     const token = getTokenFromHeader(req?.headers?.authorization);
     if (!token) {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Your are not authorized 1');
     }
-    // check if the token is valid-
-    // checking if the given token is valid
 
     let decoded;
 
@@ -50,7 +46,6 @@ const auth = (...requiredRoles: TUserRole[]) => {
     if (!decoded) {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Token is expired');
     }
-    // get the user if that here ---------
 
     const user = await User.isUserExists(email);
     if (!user) {
@@ -94,7 +89,6 @@ const auth = (...requiredRoles: TUserRole[]) => {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Your are not authorized 3');
     }
     await captureClientContext(req, user);
-    // add those properties in req
     req.user = decoded as JwtPayload;
     next();
   });

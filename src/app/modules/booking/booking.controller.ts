@@ -25,7 +25,6 @@ const createBooking = catchAsync(async (req, res) => {
     req.body.shopId = req.user.profileId;
   }
   const result = await BookingService.createBooking(
-    // req.body.customerId,
     customerId,
     req.body,
   );
@@ -278,7 +277,6 @@ const reconcileFinancialOperationForAdmin = catchAsync(async (req, res) => {
   });
 });
 
-// Public: legal texts the checkout shows (empty strings = not supplied yet).
 const BookingController = {
   createBooking,
   getCustomerBookings,

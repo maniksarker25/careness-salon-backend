@@ -34,9 +34,7 @@ const conversationSchema = new Schema<IConversation>(
   { timestamps: true },
 );
 
-// One conversation per pair. The partial filter lets legacy documents (the old
-// sender/receiver/messages[] format, which have no participantKey) coexist
-// until scripts/migrateChat.ts converts them.
+// One conversation per pair; partial filter skips legacy docs (see scripts/migrateChat.ts)
 conversationSchema.index(
   { participantKey: 1 },
   {

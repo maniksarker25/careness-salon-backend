@@ -1,10 +1,6 @@
 import { model, Schema, Types } from 'mongoose';
 
-/**
- * A payout we triggered from a salon's connected account to its bank account
- * (connected accounts run on a manual payout schedule). `creating` is held by
- * at most one payout per account at a time (partial unique index).
- */
+/** Payout from a salon's connected account; at most one `creating` per account (unique index). */
 export const SALON_PAYOUT_STATUS = {
   CREATING: 'creating',
   PENDING: 'pending',

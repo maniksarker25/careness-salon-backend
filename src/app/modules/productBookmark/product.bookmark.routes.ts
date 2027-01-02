@@ -5,11 +5,6 @@ import productBookmarkController from './product.bookmark.controller';
 
 const router = express.Router();
 
-// router.post(
-//   '/create-product-bookmark',
-//   auth(USER_ROLE.customer),
-//   productBookmarkController.createBookmark,
-// );
 router.post(
   '/add-delete-product-bookmark/:id',
   auth(USER_ROLE.customer),

@@ -28,7 +28,6 @@ const deleteAdminFromDB = async (id: string) => {
       throw new AppError(httpStatus.NOT_FOUND, 'Admin not found');
     }
 
-    // Delete associated User and Admin within the transaction
     await User.findByIdAndDelete(admin.user).session(session);
     await Admin.findByIdAndDelete(id).session(session);
 
@@ -36,13 +35,12 @@ const deleteAdminFromDB = async (id: string) => {
     return null;
   } catch (error) {
     await session.abortTransaction();
-    throw error; // re-throw the error for further handling
+    throw error;
   } finally {
     session.endSession();
   }
 };
 
-// update Admin status
 const updateAdminStatus = async (id: string, status: string) => {
   const session = await Admin.startSession();
   session.startTransaction();
@@ -80,8 +78,6 @@ const updateAdminStatus = async (id: string, status: string) => {
   }
 };
 
-// get all Admin
-
 const getAllAdminFromDB = async (query: Record<string, any>) => {
   const AdminQuery = new QueryBuilder(Admin.find(), query)
     .search(['storeName'])
@@ -98,7 +94,6 @@ const getAllAdminFromDB = async (query: Record<string, any>) => {
   };
 };
 
-// rating
 const addRating = async (shopId: string, rating: number) => {
   const result = await Admin.findByIdAndUpdate(
     shopId,

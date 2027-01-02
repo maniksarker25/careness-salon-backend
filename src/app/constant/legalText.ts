@@ -1,7 +1,4 @@
-/**
- * Legal wording supplied by the client (Build 13 spec, Q1-Q3). These are
- * legal texts: keep them verbatim, German only (also in English e-mails).
- */
+// Client-supplied legal texts (Build 13 spec): keep verbatim, German only (also in English e-mails).
 
 /** Q2: "Rechtliche Hinweise" section of the booking confirmation e-mail. */
 export const LEGAL_NOTICE_HEADING = 'Rechtliche Hinweise';
@@ -22,10 +19,7 @@ export const LEGAL_CANCELLATION = {
   text: 'Sie können diesen Termin bis 24 Stunden vor Beginn kostenfrei stornieren oder verschieben. Danach bleibt der volle Betrag gegenüber dem Salon geschuldet.',
 };
 
-/**
- * Online-paid bookings (client e-mail 28 Dec 2026: 50/50 for late
- * cancellations and no-shows). Wording to be confirmed by the client.
- */
+// Online-paid bookings: 50/50 for late cancellations and no-shows. Wording not yet confirmed.
 export const LEGAL_CANCELLATION_ONLINE = {
   heading: 'Stornierung',
   text: 'Sie können diesen Termin bis 24 Stunden vor Beginn kostenfrei stornieren oder verschieben; der Betrag wird vollständig erstattet. Bei einer späteren Stornierung oder wenn Sie nicht erscheinen, werden Ihnen 50 % des Betrags erstattet. Sagt der Salon den Termin ab, erhalten Sie den vollen Betrag zurück.',

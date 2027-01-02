@@ -13,9 +13,7 @@ export const getPositiveNumber = (
   return max ? Math.min(parsed, max) : parsed;
 };
 
-// Fields of a chat participant sent to the app, per profile type.
-//   Customer -> "First Last" + profile_image
-//   Client   -> shopName (fallback "First Last") + first shop image
+// Customer -> full name; Client -> shopName (fallback full name)
 const customerProjection = {
   _id: 1,
   user: 1,
@@ -40,13 +38,7 @@ const clientProjection = {
   },
 };
 
-/**
- * Adds `<as>` = { _id, user, name, email, profile_image } for the profile whose
- * id/model are given by the aggregation expressions `idField` / `modelField`
- * (e.g. '$other.id', '$other.model').
- * Only the matching collection is actually queried (the other lookup matches
- * nothing because of the model check).
- */
+/** Adds `<as>` with the public profile fields of the participant given by `idField` / `modelField`. */
 export const lookupChatProfile = (
   idField: string,
   modelField: string,
@@ -95,7 +87,6 @@ export const lookupChatProfile = (
   ];
 };
 
-// One conversation per pair of profiles, whoever writes first: the same key is
-// produced for (a, b) and (b, a).
+// same key for (a, b) and (b, a)
 export const buildParticipantKey = (profileA: string, profileB: string) =>
   [profileA, profileB].sort().join(':');

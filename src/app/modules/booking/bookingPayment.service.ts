@@ -1,24 +1,9 @@
 /* eslint-disable no-console */
 /**
- * Online booking payments as Stripe destination charges (Build 13, N-01).
- *
- * Money flow
- *   1. Checkout charges the customer on the platform with
- *      `transfer_data.destination` = salon account and an application fee
- *      (platform commission). Stripe moves the money to the salon's connected
- *      account at once; the account runs on a MANUAL payout schedule, so the
- *      money stays there (never in the platform balance).
- *   2. A BookingPayment row tracks it (`held`). When the appointment is done
- *      (or marked no-show) `releaseAt` = end + 48h; on cancellation = now.
- *   3. Until `releaseAt` the salon may refund fully or partly (BookingRefund):
- *      refunds go back against the original charge, reverse the salon's share
- *      and refund the platform fee proportionally.
- *   4. After `releaseAt` the payment is `released`; the payout worker pays out
- *      the account's available balance minus what is still held for open
- *      refund windows. Afterwards there is no in-app refund.
- *
- * Bookings paid before this model (no `stripeChargeModel`) keep the old
- * separate-charge + transfer flow in bookingFinancialOperation.service.ts.
+ * Online payments as Stripe destination charges (Build 13, N-01): money stays on the salon's
+ * connected account (manual payouts) and is `held` until end + 48h (cancel: now). Refunds
+ * reverse the salon share and fee proportionally; after release the payout worker pays out.
+ * Bookings without `stripeChargeModel` use bookingFinancialOperation.service.ts.
  */
 import cron from 'node-cron';
 import httpStatus from 'http-status';
@@ -119,7 +104,7 @@ const nonRetryable = (message: string) =>
 const backoffMs = (attempt: number) =>
   Math.min(60_000 * 2 ** Math.max(attempt - 1, 0), MAX_BACKOFF_MS);
 
-// ---------------------------------------------------------------- amounts
+// amounts
 
 export const platformFeeCents = (amountCents: number) =>
   Math.round((amountCents * PLATFORM_FEE_PERCENT) / 100);
@@ -131,14 +116,9 @@ export const lateCancelRefundCents = (chargedCents: number) =>
 export const eurToCents = (amount: number) => Math.round(amount * 100);
 const centsToEur = (cents: number) => Math.round(cents) / 100;
 
-// ------------------------------------------------- manual payout schedule
+// manual payout schedule
 
-/**
- * Puts the salon's connected account on a manual payout schedule (funds stay
- * on the account until we trigger a payout). Returns whether it is manual now;
- * the result is mirrored in `Client.stripeManualPayouts`, which decides
- * whether new bookings are charged as destination charges.
- */
+/** Switches the account to manual payouts; result is mirrored in `Client.stripeManualPayouts`. */
 export const ensureManualPayoutSchedule = async (
   shopId: string,
   accountId?: string,
@@ -182,7 +162,7 @@ export const ensureManualPayoutsForAllSalons = async () => {
   console.log(`Manual payout schedule active on ${manual}/${shops.length} salon accounts`);
 };
 
-// ------------------------------------------------------- payment ledger
+// payment ledger
 
 /** When the destination funds become available on the connected account. */
 const destinationFundsAvailableOn = async (
@@ -211,11 +191,7 @@ const destinationFundsAvailableOn = async (
   }
 };
 
-/**
- * Creates (idempotently) the ledger row for a paid destination-charge
- * booking. Called from the payment webhook and lazily wherever the row is
- * needed, so a failed webhook step can never lose the record.
- */
+/** Idempotently creates the ledger row; also called lazily so a failed webhook loses nothing. */
 export const ensureBookingPayment = async (bookingId: unknown) => {
   const existing = await BookingPayment.findOne({ bookingId });
   if (existing) return existing as PaymentDoc;
@@ -312,7 +288,6 @@ const withPaymentLock = async <T>(
   );
 };
 
-/** Sum of refunds that count against the paid amount (cents). */
 const activeRefundCents = async (bookingId: mongoose.Types.ObjectId) => {
   const [row] = await BookingRefund.aggregate<{ total: number }>([
     { $match: { bookingId, status: { $in: ACTIVE_REFUND_STATUSES } } },
@@ -336,13 +311,9 @@ export const scheduleRelease = async (bookingId: unknown, releaseAt: Date) => {
 export const refundWindowEndFor = (endTime: Date) =>
   new Date(new Date(endTime).getTime() + REFUND_WINDOW_MS);
 
-// ---------------------------------------------------------------- refunds
+// refunds
 
-/**
- * Reserves a refund under the payment lock: the sum of all active refunds can
- * never exceed the paid amount. `salonWindow` additionally requires the 48h
- * refund window to be open (salon-initiated refunds).
- */
+/** Reserves a refund under the lock so refunds never exceed the paid amount; `salonWindow` enforces 48h. */
 export const queueRefund = async (input: {
   bookingId: unknown;
   amountCents: number;
@@ -505,11 +476,7 @@ const afterRefundSucceeded = async (refund: RefundDoc) => {
   }
 };
 
-/**
- * Platform fee still kept on the charge (cents), with its id. Right after a
- * payment Stripe may not have created the fee object yet (`pending`): then
- * the ledger amount is the whole fee.
- */
+/** Platform fee still kept (cents). If Stripe has no fee object yet (`pending`), the ledger amount. */
 const remainingApplicationFee = async (payment: {
   chargeId: string;
   applicationFeeCents: number;
@@ -528,10 +495,7 @@ const remainingApplicationFee = async (payment: {
   return { feeId: fee.id, remaining: fee.amount - fee.amount_refunded, pending: false };
 };
 
-/**
- * Executes one queued refund against Stripe. Idempotent: an existing Stripe
- * refund carrying this row's id is adopted instead of creating another one.
- */
+/** Executes a queued refund; idempotent (adopts an existing Stripe refund with this row's id). */
 export const processRefund = async (refundId: string) => {
   const now = new Date();
   const refund = (await BookingRefund.findOneAndUpdate(
@@ -587,10 +551,7 @@ export const processRefund = async (refundId: string) => {
           { $set: { firstAttemptAt: now } },
         );
       }
-      // proportional fee refund only while some fee is left (a waived fee
-      // would make Stripe reject `refund_application_fee`). When the whole
-      // rest of the fee is waived below, skip it: Stripe applies the
-      // proportional part asynchronously and the two would overlap.
+      // skip the proportional fee refund if no fee is left or all of it is waived below (they would overlap)
       const { remaining: feeLeft } = await remainingApplicationFee(payment);
       const proportionalFee = feeLeft > 0 && !refund.waiveRemainingFee;
       stripeRefund = await stripe.refunds.create(
@@ -650,8 +611,7 @@ export const processRefund = async (refundId: string) => {
       await BookingRefund.updateOne({ _id: refund._id }, { $set: { feeWaived: true } });
     }
 
-    // `pending` card refunds are committed (the salon share is already
-    // reversed); a later failure arrives as a webhook and goes to review.
+    // `pending` refunds are committed; a later failure arrives by webhook
     const succeeded = (await BookingRefund.findOneAndUpdate(
       { _id: refund._id, status: BOOKING_REFUND_STATUS.PROCESSING },
       {
@@ -686,14 +646,9 @@ export const processRefund = async (refundId: string) => {
   }
 };
 
-// ---------------------------------------------------------------- release
+// release
 
-/**
- * Amount the salon keeps from a destination charge, in the charge currency
- * (EUR cents): charged − refunded − platform fee still kept. Computed from
- * the charge, not the transfer, so it stays right if the platform settles in
- * another currency.
- */
+/** Salon share (EUR cents): charged - refunded - fee kept; from the charge, not the transfer. */
 const salonNetCents = async (chargeId: string) => {
   const charge = await stripe.charges.retrieve(chargeId, {
     expand: ['application_fee'],
@@ -787,14 +742,9 @@ const runDueReleases = async () => {
   }
 };
 
-// ---------------------------------------------------------------- payouts
+// payouts
 
-/**
- * Money on the account that still belongs to open refund windows (cents).
- * Conservative: the full not-yet-refunded charge is reserved (the fee part
- * is ignored), so held money can never be paid out. Funds Stripe has not made
- * available yet are not in the available balance and are skipped.
- */
+/** Available money still under open refund windows (cents); conservatively the whole unrefunded charge. */
 const heldReserveCents = async (accountId: string) => {
   const held = await BookingPayment.find({
     destinationAccountId: accountId,
@@ -1021,7 +971,7 @@ export const syncPayoutFromStripe = async (stripePayout: Stripe.Payout) => {
   }
 };
 
-// ------------------------------------------------------- webhook helpers
+// webhook helpers
 
 export const markPaymentDispute = async (
   paymentIntentId: string,
@@ -1032,8 +982,7 @@ export const markPaymentDispute = async (
     {
       $set: {
         disputeStatus,
-        // a lost dispute took the money from the platform: an admin decides
-        // what happens with the salon share before anything is paid out
+        // lost dispute: an admin decides before anything is paid out
         ...(disputeStatus === 'lost'
           ? { needsReview: true, reviewReason: 'Dispute lost' }
           : {}),
@@ -1044,10 +993,7 @@ export const markPaymentDispute = async (
   return payment?.bookingId;
 };
 
-/**
- * A refund was made outside the app (Stripe Dashboard): stop the release and
- * ask an admin to reconcile. Returns the booking id when flagged.
- */
+/** Refund made outside the app: block release for admin review. Returns the flagged booking id. */
 export const flagUnknownRefunds = async (
   paymentIntentId: string,
   refunds: Stripe.Refund[],
@@ -1100,7 +1046,7 @@ export const markRefundFailedFromStripe = async (stripeRefund: Stripe.Refund) =>
   }
 };
 
-// ------------------------------------------------------------- salon API
+// salon API
 
 /** Payment block returned with a booking (apps). */
 export const paymentSummaryFor = async (booking: {
@@ -1211,7 +1157,7 @@ export const createSalonRefund = async (
   return paymentSummaryFor(booking);
 };
 
-// ----------------------------------------------------------------- workers
+// workers
 
 const runPendingRefunds = async () => {
   const now = new Date();

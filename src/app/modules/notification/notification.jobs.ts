@@ -19,10 +19,7 @@ type Job = {
   payload?: Record<string, unknown>;
 };
 
-/**
- * Inserts the job; an existing key is left untouched. With `reset` the job is
- * re-armed instead (used when a booking moves to a new time).
- */
+/** Inserts the job unless the key exists; `reset` re-arms it (booking moved). */
 export const upsertJob = async (job: Job, reset = false) => {
   const { key, ...fields } = job;
   try {
@@ -55,11 +52,7 @@ export const cancelBookingJobs = async (bookingId: any) => {
   );
 };
 
-/**
- * Schedules 24h / 2h reminders and the review request of a booking. Reminders
- * whose time has already passed (booking made too close to the start) are
- * skipped. `reset` re-creates them after a reschedule.
- */
+/** Schedules reminders and the review request; past reminders are skipped. */
 export const scheduleBookingJobs = async (
   booking: {
     _id: any;

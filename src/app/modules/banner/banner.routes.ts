@@ -28,7 +28,6 @@ router.patch(
   uploadFile(),
   bannerController.updateShopBanner,
 );
-// app banner
 router.post(
   '/create-app-banner',
   uploadFile(),

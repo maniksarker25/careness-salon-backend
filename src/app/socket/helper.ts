@@ -10,7 +10,6 @@ export type SocketError = {
   details?: any;
 };
 
-// Emit an error to one socket (event: `socket-error`)
 export const emitError = (socket: any, error: SocketError) => {
   console.error(`Socket Error [${error.type}]:`, error);
   socket.emit('socket-error', error);
@@ -39,8 +38,7 @@ export const toChatProfileSummary = (
   };
 };
 
-// Number of conversations that have at least one unseen message for this
-// profile (the chat badge). Uses the {receiverId, seen, createdAt} index.
+// chat badge: conversations with at least one unseen message
 export const getTotalUnseenConversation = async (profileId: string) => {
   if (!Types.ObjectId.isValid(profileId)) return 0;
   const conversationIds = await Message.distinct('conversationId', {

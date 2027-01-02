@@ -23,7 +23,6 @@ const registerCustomer = catchAsync(async (req, res) => {
   });
 });
 
-// register Client
 const registerClient = catchAsync(async (req, res) => {
   const result = await userServices.registerClient(
     req?.body?.password,
@@ -39,7 +38,6 @@ const registerClient = catchAsync(async (req, res) => {
   });
 });
 
-// register Admin
 const registerAdmin = catchAsync(async (req, res) => {
   const result = await userServices.registerAdmin(
     req?.body?.password,
@@ -53,7 +51,6 @@ const registerAdmin = catchAsync(async (req, res) => {
   });
 });
 
-// get me
 const getMyProfile = catchAsync(async (req, res) => {
   const { email, role } = req.user;
   const result = await userServices.getMyProfile(email, role);

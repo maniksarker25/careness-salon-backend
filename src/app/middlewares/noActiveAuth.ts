@@ -14,7 +14,6 @@ import Client from '../modules/client/client.model';
 import Admin from '../modules/admin/admin.model';
 import SuperAdmin from '../modules/superAdmin/superAdmin.model';
 
-// make costume interface
 const getTokenFromHeader = (authorization?: string) => {
   if (!authorization) {
     return undefined;
@@ -26,13 +25,10 @@ const getTokenFromHeader = (authorization?: string) => {
 
 const noActiveAuth = (...requiredRoles: TUserRole[]) => {
   return catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-    // check if the token is sent from client -----
     const token = getTokenFromHeader(req?.headers?.authorization);
     if (!token) {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Your are not authorized 1');
     }
-    // check if the token is valid-
-    // checking if the given token is valid
 
     let decoded;
 
@@ -49,7 +45,6 @@ const noActiveAuth = (...requiredRoles: TUserRole[]) => {
     if (!decoded) {
       throw new AppError(httpStatus.UNAUTHORIZED, 'Token is expired');
     }
-    // get the user if that here ---------
 
     const user = await User.isUserExists(email);
     if (!user) {

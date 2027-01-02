@@ -18,7 +18,7 @@ const buildNotificationEmail = (opts: {
   lang: EmailLang;
   title: string;
   firstName?: string;
-  formal?: boolean; // kept for callers; German is always formal now
+  formal?: boolean; // unused: German is always formal
   paragraphs: string[]; // plain text, escaped here
   details?: Array<[string, string]>; // label / value rows, escaped here
   sections?: EmailSection[]; // separated blocks (policy, legal text), escaped here

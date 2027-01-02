@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { UserStatus } from './user.constant';
 
-// Zod schema for user creation
 export const registerUserValidationSchema = z.object({
   body: z.object({
     name: z.string().min(1, 'Name is required').max(100),
@@ -36,20 +35,17 @@ const changePasswordValidationSchema = z.object({
   }),
 });
 
-// refresh token validation schema -----------
 const refreshTokenValidationSchema = z.object({
   cookies: z.object({
     refreshToken: z.string({ required_error: 'Refresh token is required' }),
   }),
 });
 
-// forget password validation schema
 const forgetPasswordValidationSchema = z.object({
   body: z.object({
     email: z.string({ required_error: 'User email is required' }),
   }),
 });
-// reset password validation schema
 const resetPasswordValidationSchema = z.object({
   body: z.object({
     email: z.string({ required_error: 'User email is required' }),

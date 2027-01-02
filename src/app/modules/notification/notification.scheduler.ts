@@ -48,7 +48,7 @@ const byLang = <T>(build: (lang: NotifLang) => T) => ({
   en: build('en'),
 });
 
-/* ------------------------------ job handlers ------------------------------ */
+// job handlers
 const sendReminder = async (job: any, kind: '24H' | '2H') => {
   const ctx = await loadBookingContext(job.bookingId);
   if (!ctx) return;
@@ -117,8 +117,7 @@ const sendReviewRequest = async (job: any, followUp: boolean): Promise<Outcome> 
   ]);
   if (reviews >= visits) return;
 
-  // One review cycle (request + one follow-up) per customer and salon: skip
-  // if another booking at the same salon already triggered a prompt recently.
+  // one review cycle per customer and salon at a time
   const sameSalonBookingIds = await Booking.find({
     customerId: booking.customerId,
     shopId: booking.shopId,
@@ -228,7 +227,6 @@ const processJob = async (job: any): Promise<Outcome> => {
   }
 };
 
-/* --------------------------------- worker --------------------------------- */
 export const processDueJobs = async () => {
   for (let i = 0; i < BATCH_LIMIT; i += 1) {
     // atomic claim: a job is handled by exactly one worker run
@@ -268,9 +266,7 @@ export const processDueJobs = async () => {
   }
 };
 
-// 08:00 Europe/Berlin: one agenda per salon with appointments today. The job
-// is created during the first minutes after 08:00 (tolerates a short restart);
-// its unique key makes repeated runs harmless.
+// 08:00 Europe/Berlin daily agenda per salon; the unique job key makes reruns harmless
 const enqueueDailyAgendas = async () => {
   const time = formatSalonTime(new Date());
   if (time < '08:00' || time > '08:10') return;
@@ -291,7 +287,7 @@ const enqueueDailyAgendas = async () => {
   }
 };
 
-// Clears reschedule / cancel requests whose time ran out (2h before the start).
+// Expires reschedule / cancel requests whose time ran out.
 export const expirePendingRequests = async () => {
   const now = new Date();
   const due = await Booking.find({

@@ -60,7 +60,6 @@ const getMyCategories = async (profileId: string) => {
   return categories;
 };
 
-// delete category
 const deleteCategoryFromDB = async (profileId: string, categoryId: string) => {
   const category = await Category.findOne({ shop: profileId, _id: categoryId });
   if (!category) {
@@ -97,8 +96,6 @@ const deleteCategoryFromDB = async (profileId: string, categoryId: string) => {
     }
   }
 };
-
-// sub category -----------------------------------------------------------
 
 const createSubCategoryIntoDB = async (
   shopId: string,

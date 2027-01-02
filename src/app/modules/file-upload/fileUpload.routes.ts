@@ -7,7 +7,6 @@ import AppError from '../../error/appError';
 import httpStatus from 'http-status';
 
 const router = express.Router();
-// make chagnes
 router.post(
   '/upload-images',
   auth(

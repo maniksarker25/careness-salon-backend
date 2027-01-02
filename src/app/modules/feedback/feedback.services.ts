@@ -26,7 +26,6 @@ const getAllFeedback = async (query: Record<string, any>) => {
   };
 };
 
-// reply feed back-----------
 const replyFeedback = async (id: string, replyMessage: string) => {
   const feedback = await Feedback.findById(id);
   if (!feedback) {
@@ -40,12 +39,11 @@ const replyFeedback = async (id: string, replyMessage: string) => {
     { new: true, runValidators: true },
   );
 
-  //!TODO: need to send notification to user for reply message
+  // TODO: notify the user about the reply
 
   return result;
 };
 
-// delete feedback
 const deleteFeedbackFromDB = async (id: string) => {
   const result = await Feedback.findByIdAndDelete(id);
   return result;

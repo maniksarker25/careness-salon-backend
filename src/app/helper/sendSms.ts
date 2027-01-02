@@ -17,10 +17,7 @@ const twilioClient = () => {
   return client;
 };
 
-/**
- * Phone number in E.164 for Twilio. German numbers entered at the counter
- * ("0151 …", "+49 151 …", "0049 …") are normalised; anything else → null.
- */
+/** E.164 for Twilio; German local formats are normalised, anything else returns null. */
 export const toE164 = (raw?: string | null) => {
   if (!raw) return null;
   let digits = raw.replace(/[^\d+]/g, '');

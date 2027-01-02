@@ -1,8 +1,6 @@
-// import { NextFunction, Request, Response, Router } from 'express';
 import validateRequest from '../../middlewares/validateRequest';
 import customerValidations from '../customer/customer.validation';
 import userControllers from './user.controller';
-// import { uploadFile } from '../../helper/fileUploader';
 
 import { Router } from 'express';
 import auth from '../../middlewares/auth';

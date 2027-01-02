@@ -24,10 +24,9 @@ const createService = async (shopId: string, payload: IService) => {
 };
 
 const getAllService = async (query: Record<string, any>) => {
-  // Step 1: Aggregate total sales for each service
   const totalSales = await Booking.aggregate([
-    { $match: REVENUE_BOOKING_MATCH }, // only earned revenue
-    { $unwind: '$services' }, // Unwind services array in each booking
+    { $match: REVENUE_BOOKING_MATCH },
+    { $unwind: '$services' },
     {
       $group: {
         _id: '$services.serviceId',
@@ -36,7 +35,6 @@ const getAllService = async (query: Record<string, any>) => {
     },
   ]);
 
-  // Step 2: Create a mapping for quick lookup of total sales by serviceId
   const salesMap = totalSales.reduce(
     (acc, sale) => {
       acc[sale._id.toString()] = sale.totalSales;
@@ -45,7 +43,6 @@ const getAllService = async (query: Record<string, any>) => {
     {} as Record<string, number>,
   );
 
-  // Step 3: Build the service query with pagination, search, etc.
   const serviceQuery = new QueryBuilder(
     Service.find().populate({ path: 'shop', select: 'shopName' }),
     query,
@@ -59,18 +56,16 @@ const getAllService = async (query: Record<string, any>) => {
   const meta = await serviceQuery.countTotal();
   const result = await serviceQuery.modelQuery;
 
-  // Step 4: Add totalSales to each service in the result
   const resultWithSales = result.map((service) => {
     const serviceId = service._id.toString();
     return {
       ...service.toObject(),
-      totalSales: salesMap[serviceId] || 0, // Add totalSales, defaulting to 0 if not found
+      totalSales: salesMap[serviceId] || 0,
     };
   });
 
-  // Step 5: Sort by totalSales if requested
   if (query.sort === 'topSelling') {
-    resultWithSales.sort((a, b) => b.totalSales - a.totalSales); // Sort descending by totalSales
+    resultWithSales.sort((a, b) => b.totalSales - a.totalSales);
   }
 
   return {

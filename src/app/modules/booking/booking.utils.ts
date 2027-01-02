@@ -7,10 +7,7 @@ import Booking from './booking.model';
 /** Free cancellation / rescheduling window for customers (Build 13 R-02). */
 export const BOOKING_MODIFY_CUTOFF_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Minimum notice for a new customer appointment time: online payment and
- * customer reschedule targets must be at least this far away.
- */
+/** Minimum notice for online payment and customer reschedule targets. */
 export const BOOKING_MIN_NOTICE_MS = 2 * 60 * 60 * 1000;
 
 export type BookingActor = 'customer' | 'client';
@@ -21,14 +18,8 @@ const msUntilStart = (booking: { startTime: Date | string }) =>
   new Date(booking.startTime).getTime() - Date.now();
 
 /**
- * Customer rules (window 24h since Build 13). The window protects the salon,
- * so it only binds customers; the salon itself may cancel / reschedule any
- * time before start.
- *   canCancel     = until the appointment starts
- *   canReschedule = startsIn >= 24h
- * A cancellation requested inside the 24h window is recorded as short-notice;
- * online-paid: 50 % is refunded, the salon keeps 50 % (client 28 Dec 2026);
- * pay at salon: the amount is owed to the salon under the T&C.
+ * Customer-only rules (the salon may act any time before start): cancel until start,
+ * reschedule >= 24h before. A late cancel is flagged short-notice (online: 50/50).
  */
 export const customerCanCancel = (booking: RuleBooking) => msUntilStart(booking) > 0;
 
@@ -46,10 +37,7 @@ export const isBoundByCutoff = (
   actor: BookingActor,
 ) => actor === 'customer' && action === 'reschedule';
 
-/**
- * A change request needs a `booked` booking that has not started yet; for
- * customers the B-20 time rules apply on top.
- */
+/** A change request needs a `booked`, not yet started booking; customers also get the B-20 time rules. */
 export const assertBookingCanBeModified = (
   booking: { status?: string; paymentType?: string; startTime: Date | string },
   action: 'cancel' | 'reschedule',
@@ -86,10 +74,7 @@ export const assertBookingCanBeModified = (
   }
 };
 
-/**
- * When an open request lapses: customer reschedule requests at the 24 hour
- * cutoff, everything else (cancellations, salon requests) at start.
- */
+/** Request expiry: customer reschedules at the 24h cutoff, everything else at start. */
 export const requestExpiryFor = (
   booking: RuleBooking,
   action: 'cancel' | 'reschedule',
@@ -101,11 +86,7 @@ export const requestExpiryFor = (
   );
 };
 
-/**
- * A new appointment time can never be in the past; customers must also pick
- * a time at least 2 hours away (BOOKING_MIN_NOTICE_MS). The salon may choose
- * any future time.
- */
+/** New time must be in the future; customers also need BOOKING_MIN_NOTICE_MS (2h). */
 export const assertNewSlotAllowed = (
   newStart: Date,
   actor: BookingActor = 'customer',
@@ -127,11 +108,7 @@ export const assertNewSlotAllowed = (
   }
 };
 
-/**
- * New bookings: never in the past (for anyone, the salon included). Online
- * payment needs at least 2 hours notice (B-20); pay-at-salon and
- * salon (walk-in) bookings may start any time from now.
- */
+/** New bookings are never in the past; online payment also needs 2h notice (B-20). */
 export const assertNewBookingStart = (start: Date, onlinePayment: boolean) => {
   const msFromNow = start.getTime() - Date.now();
   if (Number.isNaN(msFromNow)) {
@@ -153,10 +130,7 @@ export const assertNewBookingStart = (start: Date, onlinePayment: boolean) => {
   }
 };
 
-/**
- * Bookings that block [startDate, endDate) for a staff member: pending/booked
- * bookings plus the slot HELD by another booking's open reschedule request.
- */
+/** Bookings blocking [startDate, endDate) for a staff member, including held reschedule slots. */
 export const findSlotConflicts = async (params: {
   staffId: unknown;
   startDate: Date;

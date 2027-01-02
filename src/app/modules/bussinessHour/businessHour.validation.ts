@@ -7,8 +7,7 @@ const getBusinessHourValidationSchema = z.object({
   }),
 });
 
-// "9:00" and "09:00" are both accepted (the service normalizes to "HH:mm");
-// null is accepted because apps commonly send it for a closed day.
+// accepts "9:00" and null (apps send null for closed days)
 const timeSchema = (message: string) =>
   z
     .string()

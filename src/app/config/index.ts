@@ -31,13 +31,11 @@ export default {
     payment_cancel_url: process.env.PAYMENT_CANCEL_URL,
     booking_payment_success_url: process.env.BOOKING_PAYMENT_SUCCESS_URL,
   },
-  // twilio for sms -------------
   twilio: {
     accountSid: process.env.TWILIO_ACCOUNT_SID,
     authToken: process.env.TWILIO_AUTH_TOKEN,
     phoneNumber: process.env.TWILIO_PHONE_NUMBER,
   },
-  // resend for email -------------
   // Inbox that receives messages from the public support form.
   support_email:
     process.env.SUPPORT_EMAIL ||
@@ -48,9 +46,8 @@ export default {
     from_email: process.env.RESEND_FROM_EMAIL,
     name: process.env.SERVICE_NAME,
   },
-  // R-05 Google / Apple sign-in
   social: {
-    // every OAuth client id whose ID tokens we accept (web/server, iOS, Android)
+    // OAuth client ids accepted in ID tokens (web/server, iOS, Android)
     google_client_ids: (process.env.GOOGLE_CLIENT_IDS || '')
       .split(',')
       .map((s) => s.trim())
@@ -71,6 +68,4 @@ export default {
     appId: process.env.ONESIGNAL_APP_ID,
     apiKey: process.env.ONESIGNAL_API_KEY,
   },
-  // When "true", customer bookings are rejected unless the app sends
-  // `termsAccepted: true`. Keep off until the app version that sends it ships.
 };

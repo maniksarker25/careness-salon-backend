@@ -31,10 +31,7 @@ export const partyRoleOf = (
 
 export type RequestOutcome = 'accepted' | 'declined' | 'expired' | 'withdrawn';
 
-/**
- * Keeps the request notification in the list but marks how it ended, so the
- * apps show "Accepted / Declined / Expired / Withdrawn" instead of the buttons.
- */
+/** Keeps the request notification but records how it ended, so apps hide the buttons. */
 export const settleRequestNotification = async (
   request: { notificationId?: any } | null | undefined,
   fallbackNotificationId: string | undefined,
@@ -55,11 +52,7 @@ export const settleRequestNotification = async (
   );
 };
 
-/**
- * Opens a reschedule / cancel request on a booked booking. Atomic: a second
- * request while one is open fails with BOOKING_REQUEST_PENDING. The request
- * notification (old accept/decline flow) is stored on the request.
- */
+/** Atomically opens a reschedule / cancel request (BOOKING_REQUEST_PENDING if one is open). */
 export const createChangeRequest = async (params: {
   booking: any;
   type: 'reschedule' | 'cancel';

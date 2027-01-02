@@ -5,7 +5,6 @@ import Client from '../client/client.model';
 import Discount from '../discount/discount.model';
 
 const shopBookmarkAddAndDelete = async (profileId: string, shopId: string) => {
-  // check if article exists
   const shop = await Client.findById(shopId);
   if (!shop) {
     throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
@@ -29,25 +28,6 @@ const shopBookmarkAddAndDelete = async (profileId: string, shopId: string) => {
   }
 };
 
-// get bookmark from db
-// const getMyBookmarkFromDB = async (costumerId: string) => {
-//   const result = await ShopBookmark.find({ costumer: costumerId }).populate({
-//     path: 'shop',
-//     select: 'shopName shopImages totalRatingCount totalRating location',
-//   });
-//   console.log('result', result);
-//   const currentDate = new Date();
-//   const discount = await Discount.findOne({
-//     shop: result?.shop?._id,
-//     discountEndDate: { $gt: currentDate },
-//   });
-//   console.log('discound', discount);
-//   const updatedResult = {
-//     ...result.toObject(),
-//     discountParcentage: discount?.discountPercentage || 0,
-//   };
-//   return updatedResult;
-// };
 const getMyBookmarkFromDB = async (costumerId: string) => {
   const results = await ShopBookmark.find({ costumer: costumerId }).populate({
     path: 'shop',
@@ -72,7 +52,6 @@ const getMyBookmarkFromDB = async (costumerId: string) => {
   return updatedResults;
 };
 
-// delete bookmark
 const deleteBookmarkFromDB = async (id: string, costumerId: string) => {
   const bookmark = await ShopBookmark.findOne({
     _id: id,
@@ -89,7 +68,6 @@ const deleteBookmarkFromDB = async (id: string, costumerId: string) => {
   return result;
 };
 const shopBookmarkServices = {
-  // createBookmarkIntoDB,
   shopBookmarkAddAndDelete,
   getMyBookmarkFromDB,
   deleteBookmarkFromDB,

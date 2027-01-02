@@ -3,7 +3,6 @@ import { z } from 'zod';
 const loginValidationSchema = z.object({
   body: z.object({
     email: z.string({ required_error: 'Email is required' }).email(),
-    // phoneNumber: z.string({ required_error: 'Phone number is required' }),
     // no length rule on login: older accounts may have shorter passwords
     password: z.string({ required_error: 'Password is required' }).min(1),
   }),
@@ -37,20 +36,17 @@ const socialLoginValidationSchema = z.object({
     .strict(),
 });
 
-// refresh token validation schema -----------
 const refreshTokenValidationSchema = z.object({
   cookies: z.object({
     refreshToken: z.string({ required_error: 'Refresh token is required' }),
   }),
 });
 
-// forget password validation schema
 const forgetPasswordValidationSchema = z.object({
   body: z.object({
     email: z.string({ required_error: 'Email is required' }).email(),
   }),
 });
-// reset password validation schema
 const resetPasswordValidationSchema = z.object({
   body: z.object({
     email: z.string({ required_error: 'Email is required' }).email(),

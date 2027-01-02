@@ -67,8 +67,7 @@ const supportEmailBody = (payload: TSupportMessage, receivedAt: Date) => `<!DOCT
 </body></html>`;
 
 const contactSupport = async (payload: TSupportMessage) => {
-  // Save first: the ticket is the source of truth in the admin dashboard,
-  // so a message is never lost even if the email or notification fails.
+  // save first so a message is never lost if e-mail or notification fails
   const ticket = await SupportTicket.create({ ...payload, status: 'pending' });
 
   const notify = Notification.create({
@@ -101,7 +100,7 @@ const contactSupport = async (payload: TSupportMessage) => {
   return { received: true, ticketId: ticket._id };
 };
 
-//! Admin
+// Admin
 const getTickets = async (query: Record<string, unknown>) => {
   const { status, ...rest } = query;
   const filter: Record<string, unknown> = {};

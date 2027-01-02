@@ -146,7 +146,7 @@ export const resolveRecipient = async (
   };
 };
 
-/* ------------------------------ quiet hours ------------------------------ */
+// quiet hours
 const QUIET_START_HOUR = 21;
 const QUIET_END_HOUR = 8;
 
@@ -179,7 +179,7 @@ export const nextQuietEnd = (offset: number | undefined, at = new Date()) => {
   );
 };
 
-/* --------------------------------- push --------------------------------- */
+// push
 export type PushPayload = {
   title: string;
   body: string;
@@ -211,10 +211,7 @@ export const sendPushToProfile = async (
   });
 };
 
-/**
- * Push honoring quiet hours: inside them the push is parked in the outbox and
- * sent at 08:00 (recipient local time) unless `bypassQuietHours`.
- */
+/** Push honoring quiet hours: held in the outbox until 08:00 unless bypassed. */
 export const deliverPush = async (
   recipient: ResolvedRecipient,
   payload: PushPayload,
@@ -243,7 +240,7 @@ export const deliverPush = async (
   await sendPushToProfile(recipient.profileId, payload);
 };
 
-/* --------------------------------- notify -------------------------------- */
+// notify
 export type EmailContent = {
   subject: string;
   html: string;

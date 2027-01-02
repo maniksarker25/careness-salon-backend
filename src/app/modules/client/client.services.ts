@@ -111,7 +111,6 @@ const getAllClientFromDB = async (query: Record<string, any>) => {
     },
   ]);
 
-  // Create a mapping for quick lookup of total sales by shopId
   const salesMap = totalSales.reduce(
     (acc, sale) => {
       acc[sale._id.toString()] = sale.totalSales;
@@ -120,7 +119,6 @@ const getAllClientFromDB = async (query: Record<string, any>) => {
     {} as Record<string, number>,
   );
 
-  //Build the client query with pagination, search, etc.
   const ClientQuery = new QueryBuilder(
     Client.find().select(
       'shopName shopImages totalRating totalRatingCount phoneNumber email location status city user',
@@ -152,7 +150,6 @@ const getAllClientFromDB = async (query: Record<string, any>) => {
     {} as Record<string, number>,
   );
 
-  // Add totalSales to each client in the result
   const clientsWithSales = clients.map((client) => {
     const clientId = client._id.toString();
     return {
@@ -316,7 +313,7 @@ const getNearbyShopWithTime = async (
                   { $eq: ['$shop', '$$shopId'] },
                   {
                     $eq: [
-                      '$costumer', // ✅ FIXED HERE
+                      '$costumer',
                       new mongoose.Types.ObjectId(customerId),
                     ],
                   },
@@ -403,13 +400,11 @@ const getSingleShop = async (id: string) => {
       ),
   ]);
 
-  // Check if the shop was found
   if (!shop) {
     throw new AppError(httpStatus.NOT_FOUND, 'Shop not found');
   }
 
-  // Full week (Monday first) for the opening-hours section; `businessHour`
-  // keeps returning today's entry so older app builds keep working.
+  // `businessHour` still returns only today for older app builds
   const businessHours = sortByWeekday(weekHours);
   const businessHour =
     businessHours.find((bh) => bh.day === currentDay) ?? null;
@@ -476,7 +471,6 @@ const getSingleShop = async (id: string) => {
     };
   });
 
-  // Format the response as required
   return {
     ...shop.toObject(),
     categories: categoriesWithServices,
@@ -522,8 +516,6 @@ const payAdminFee = async (profileId: string, payload: any) => {
   return payAdminFeeWithStripe(profileId);
 };
 
-// pay admin fee with stripe------------------------------
-
 const payAdminFeeWithStripe = async (shopId: string) => {
   const shop = await Client.findById(shopId).select(
     'payOnShopChargeDueAmount _id',
@@ -565,7 +557,6 @@ const payAdminFeeWithStripe = async (shopId: string) => {
   return { url: session.url };
 };
 
-// notify shops for admin fee
 const notifyAllShopsForAdminFee = async () => {
   const shops = await Client.find({
     payOnShopChargeDueAmount: { $gt: 100 },
@@ -644,10 +635,7 @@ const updateShopSettings = async (
   return { showPayOnShopInTransactions: !!shop.showPayOnShopInTransactions };
 };
 
-/**
- * B-18: pay-at-salon bookings no longer cost the salon anything. Fees that
- * were accumulated before are written off. Idempotent, runs on start-up.
- */
+/** B-18: writes off previously accumulated pay-at-salon fees. Idempotent, runs on start-up. */
 export const writeOffPayOnShopFees = async () => {
   const result = await Client.updateMany(
     { payOnShopChargeDueAmount: { $ne: 0 } },

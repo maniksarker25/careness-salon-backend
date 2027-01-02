@@ -84,9 +84,6 @@ const updateClientProfileValidationSchema = z.object({
         invalid_type_error: 'Last name must be a string',
       })
       .optional(),
-    // email: z
-    //   .string({ required_error: 'Email is required' })
-    //   .email({ message: 'Please provide a valid email' }).optional(),
     gender: z.nativeEnum(ENUM_GENDER).optional(),
     dateOfBirth: z
       .string({ required_error: 'Date of birth is required' })

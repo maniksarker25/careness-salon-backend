@@ -1,23 +1,8 @@
 /* eslint-disable no-console */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * One-off migration of the OLD chat data to the new chat format.
- *
- *   old conversation: { sender: User, receiver: User, messages: [Message] }
- *   old message:      { msgByUserId: User, videoUrl: string, seen, text, imageUrl }
- *
- *   new conversation: { participants: [profileId, profileId], participantsModel,
- *                       participantKey, lastMessage, lastMessageAt }
- *   new message:      { msgByUserId/receiverId: profileId (+ Model), conversationId,
- *                       videoUrl: string[], pdfUrl: string[] }
- *
- * Run it ONCE, before (or right after) deploying the new chat code:
- *
- *   npx ts-node --transpile-only src/scripts/migrateChat.ts           # dry run, writes nothing
- *   npx ts-node --transpile-only src/scripts/migrateChat.ts --apply   # really migrate
- *
- * It is safe to run again: already migrated conversations/messages are skipped.
- * Take a database backup before using --apply. See CHAT_SYSTEM.md.
+ * One-off, re-runnable migration of old chat data. Back up the database first; see CHAT_SYSTEM.md.
+ *   npx ts-node --transpile-only src/scripts/migrateChat.ts [--apply]   (dry run without --apply)
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
@@ -39,7 +24,6 @@ async function main() {
 
   console.log(APPLY ? '*** APPLY MODE ***' : '*** DRY RUN (no writes) ***');
 
-  // User id -> profile, cached
   const profileCache = new Map<string, Profile | null>();
   const resolveProfile = async (userId: any): Promise<Profile | null> => {
     const key = String(userId);

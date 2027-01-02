@@ -12,8 +12,7 @@ import { generalApiLimiter } from './app/middlewares/rateLimiter';
 import securityHeaders from './app/middlewares/securityHeaders';
 import router from './app/routes';
 const app: Application = express();
-// for stripe----
-import Stripe from 'stripe'; // Import Stripe using ES module syntax
+import Stripe from 'stripe';
 import config from './app/config';
 import handleConnectedAccountWebhook from './app/handleWebhook/connectedAccountWebhook';
 import handleWebhook from './app/handleWebhook/webhook';
@@ -33,7 +32,6 @@ const defaultAllowedOrigins = [
 ];
 
 const allowedOrigins = defaultAllowedOrigins;
-// parser---------------------
 app.post(
   '/careness-webhook',
   express.raw({ type: 'application/json', limit: '2mb' }),
@@ -82,14 +80,12 @@ app.use(
     },
   }),
 );
-// application routers ----------------
 app.use('/', router);
 
 app.get('/', async (req, res) => {
   res.status(200).send({ message: 'Wellcome to careness salon service' });
 });
 
-// onboarding refresh url
 router.get('/stripe/onboarding/refresh', async (req, res, next) => {
   try {
     const { accountId } = req.query;
@@ -98,7 +94,6 @@ router.get('/stripe/onboarding/refresh', async (req, res, next) => {
       return res.status(400).send('Missing accountId');
     }
 
-    // Generate a new onboarding link
     const accountLink = await stripe.accountLinks.create({
       account: accountId as string,
       refresh_url: `${config.stripe.onboarding_refresh_url}?accountId=${accountId}`,
@@ -112,9 +107,7 @@ router.get('/stripe/onboarding/refresh', async (req, res, next) => {
   }
 });
 
-// not found
 app.use(notFound);
-// global error handler
 app.use(globalErrorHandler);
 
 export default app;

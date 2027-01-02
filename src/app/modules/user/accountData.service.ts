@@ -1,17 +1,8 @@
 /* eslint-disable no-console */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * L-06 — GDPR data subject rights (Art. 15, 17, 20 DSGVO).
- *
- * Export: a machine-readable JSON file with the user's account, profile,
- * bookings, reviews, messages and payments, sent to the account e-mail.
- *
- * Deletion: personal data is erased. Records the platform must keep under
- * § 147 AO (payment / booking records with money involved, transaction log)
- * are kept but blocked from further processing (`retentionUntil`), stripped
- * of free text, and no longer linked to a person once the profile is gone.
- * Every step is idempotent and runs without a database transaction, so a
- * deletion interrupted half-way can simply be repeated.
+ * L-06: GDPR export and deletion (Art. 15, 17, 20 DSGVO). Records required by § 147 AO are
+ * kept, blocked and stripped of free text. Idempotent, no DB transaction: safe to repeat.
  */
 import fs from 'fs';
 import path from 'path';
@@ -64,7 +55,7 @@ const profileOf = async (actor: Actor) => {
   throw new AppError(httpStatus.FORBIDDEN, 'Not available for this account type');
 };
 
-// ------------------------------------------------------------------ export
+// export
 
 const pick = (doc: any, keys: string[]) =>
   doc ? Object.fromEntries(keys.filter((k) => doc[k] !== undefined).map((k) => [k, doc[k]])) : null;
@@ -224,7 +215,7 @@ export const sendAccountExport = async (actor: Actor) => {
   return { email: user.email };
 };
 
-// ---------------------------------------------------------------- deletion
+// deletion
 
 const retentionUntil = () => {
   const until = new Date();
@@ -241,10 +232,7 @@ const removeUploadedFile = (url?: string | null) => {
   fs.promises.unlink(file).catch(() => undefined);
 };
 
-/**
- * Bookings of the deleted person: free text removed; bookings with money
- * involved are kept for the statutory period and blocked from processing.
- */
+/** Strips free text; money-related bookings are retained and blocked. */
 const blockOrStripBookings = async (filter: Record<string, unknown>) => {
   const now = new Date();
   const until = retentionUntil();
@@ -298,8 +286,7 @@ const deleteCustomerData = async (customer: any) => {
     );
   }
   const bookings = await blockOrStripBookings({ customerId: id });
-  // reviews: the text and the link to the person go, the anonymous stars stay
-  // (they are part of the salon's / staff member's rating totals)
+  // drop text and author, keep the stars for rating totals
   await Rating.updateMany(
     { customer: id },
     { $unset: { customer: 1, shopRatingDescription: 1 } },

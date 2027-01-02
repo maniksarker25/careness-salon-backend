@@ -39,7 +39,6 @@ const addToCart = async ({ costumerId, shopId, productId }: addToCartProps) => {
     existingItem.quantity += 1;
   } else {
     const product = await Product.findById(productId).select('price');
-    // Add new item to the cart
     cart.items.push({
       product: productId,
       quantity: 1,
@@ -50,8 +49,6 @@ const addToCart = async ({ costumerId, shopId, productId }: addToCartProps) => {
   await cart.save();
   return cart;
 };
-
-// remove cart item
 
 export const removeCartItem = async (customerId: string, productId: string) => {
   const cart = await Cart.findOne({ customer: customerId });
@@ -68,8 +65,6 @@ export const removeCartItem = async (customerId: string, productId: string) => {
   return cart;
 };
 
-// view cart
-
 const viewCart = async (costumerId: string) => {
   const cart = await Cart.findOne({ customer: costumerId }).populate(
     'items.product',
@@ -82,8 +77,6 @@ const viewCart = async (costumerId: string) => {
 
   return cart;
 };
-
-// increase quantity
 
 const increaseCartItemQuantity = async (
   customerId: string,
@@ -106,8 +99,6 @@ const increaseCartItemQuantity = async (
   await cart.save();
   return cart;
 };
-
-// decrease quantity---------------
 
 export const decreaseCartItemQuantity = async (
   customerId: string,

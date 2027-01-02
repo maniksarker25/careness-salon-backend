@@ -6,7 +6,6 @@ import DailyRotateFile from 'winston-daily-rotate-file';
 import { SALON_TIMEZONE } from '../utilities/salonTime';
 const { combine, timestamp, label, printf } = format;
 
-// Custom log
 // Log times are always shown in salon (Germany) time, whatever the host timezone.
 const myFormat = printf(({ level, message, label, timestamp }: any) => {
   const time = dayjs(timestamp).tz(SALON_TIMEZONE).format('ddd MMM DD YYYY HH:mm:ss');

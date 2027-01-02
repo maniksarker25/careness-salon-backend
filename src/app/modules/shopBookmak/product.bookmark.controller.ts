@@ -18,7 +18,6 @@ const shopBookmarkAddDelete = catchAsync(async (req, res) => {
   });
 });
 
-// get my bookmark
 const getMyBookmark = catchAsync(async (req, res) => {
   const result = await shopBookmarkServices.getMyBookmarkFromDB(
     req?.user?.profileId,
@@ -31,7 +30,6 @@ const getMyBookmark = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// delete bookmark
 const deleteBookmark = catchAsync(async (req, res) => {
   const result = await shopBookmarkServices.deleteBookmarkFromDB(
     req?.params?.id,

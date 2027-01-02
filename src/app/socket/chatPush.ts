@@ -40,13 +40,8 @@ const buildBody = (
 };
 
 /**
- * Push notification (type NEW_MESSAGE) for a new chat message. Deliberately NOT
- * stored in the in-app notification list: chat has its own unread counters
- * (`totalUnseenConversation`) and one entry per message would flood the list.
- *
- * Skipped when the receiver currently has this exact chat open on any of their
- * connected devices (`socket.data.activeChatWith` is set by the `chat:open`
- * socket event). Never throws: a push problem must not affect message sending.
+ * NEW_MESSAGE push, not stored in-app (chat has its own unread counters).
+ * Skipped if this chat is open on any device. Never throws.
  */
 export const sendChatPush = async (io: IOServer, input: ChatPushInput) => {
   try {
@@ -58,8 +53,7 @@ export const sendChatPush = async (io: IOServer, input: ChatPushInput) => {
     );
     if (isViewingThisChat) return;
 
-    // chat preference, the receiver's language and quiet hours (21:00-08:00:
-    // the push is held back until 08:00, one per conversation)
+    // respects chat preference, language and quiet hours
     const recipient = await resolveRecipient({
       profileId: receiverId,
       role: senderModel === 'Client' ? 'customer' : 'client',

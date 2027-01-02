@@ -76,7 +76,7 @@ const registerCustomer = async (
 
     const platformm = platform ? platform : 'android';
 
-    // device register (IMPORTANT)
+    // device register
     if (playerId) {
       await upsertDevice(customer[0]._id.toString(), playerId, platformm);
     }
@@ -182,7 +182,6 @@ const registerClient = async (
   }
 };
 
-// register Admin
 const registerAdmin = async (password: string, adminData: IAdmin) => {
   const admin = await User.isUserExists(adminData?.email);
   if (admin) {
@@ -243,26 +242,6 @@ const getMyProfile = async (email: string, role: string) => {
   if (role === USER_ROLE.superAdmin) {
     result = await SuperAdmin.findOne({ email: email });
   }
-
-  // if (result && (role === USER_ROLE.customer || role === USER_ROLE.client)) {
-  //   const profileId = (
-  //     result as {
-  //       _id?: { toString: () => string };
-  //     }
-  //   )._id?.toString();
-
-  //   if (profileId) {
-  //     appEventEmitter.emit('profile.fetched', {
-  //       receiver: profileId,
-  //       title: 'Profile Retrieved',
-  //       message: 'Your profile was retrieved successfully.',
-  //       meta: {
-  //         role,
-  //         profileId,
-  //       },
-  //     });
-  //   }
-  // }
 
   return result;
 };
@@ -336,7 +315,6 @@ const resendVerifyCode = async (email: string, lang: EmailLang = 'de') => {
   });
 };
 
-// block , unblock user
 const blockUnblockUser = async (id: string, status: string) => {
   const user = await User.findById(id);
   if (!user) {
@@ -354,8 +332,7 @@ const blockUnblockUser = async (id: string, status: string) => {
 
 cron.schedule('*/2 * * * *', async () => {
   try {
-    // Only clean up accounts well after their code expired, so users who
-    // verify late see "code is expired" and can resend, not "user not found".
+    // wait past code expiry so late verifiers get "code is expired", not "user not found"
     const cleanupCutoff = new Date(
       Date.now() - UNVERIFIED_USER_CLEANUP_GRACE_MINUTES * 60 * 1000,
     );
@@ -368,7 +345,6 @@ cron.schedule('*/2 * * * *', async () => {
     if (expiredUsers.length > 0) {
       const expiredUserIds = expiredUsers.map((user) => user._id);
 
-      // Delete corresponding NormalUser documents
       const customerDeleteResult = await Customer.deleteMany({
         user: { $in: expiredUserIds },
       });
@@ -376,7 +352,6 @@ cron.schedule('*/2 * * * *', async () => {
         user: { $in: expiredUserIds },
       });
 
-      // Delete the expired User documents
       const userDeleteResult = await User.deleteMany({
         _id: { $in: expiredUserIds },
       });

@@ -1,12 +1,7 @@
 import { model, Schema } from 'mongoose';
 import { TermsConditions } from './manage.model';
 
-/**
- * Customer T&C exactly as accepted at booking time (L-03 / Q2). The live
- * terms document is edited in place, so every version a customer accepts is
- * frozen here; bookings store `termsVersion` and the confirmation e-mail
- * attaches the text of that version.
- */
+/** Freezes each accepted customer T&C version, since the live document is edited in place (L-03 / Q2). */
 const termsSnapshotSchema = new Schema(
   {
     version: { type: String, required: true, unique: true },

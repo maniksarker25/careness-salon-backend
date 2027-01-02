@@ -15,12 +15,10 @@ const transactionSchema = new Schema<ITransaction>(
     senderEntityType: {
       type: String,
       enum: ['Customer', 'Client'],
-      //   required: true,
     },
     receiverEntityType: {
       type: String,
       enum: ['Customer', 'Client'],
-      //   required: true,
     },
     amount: { type: Number, required: true },
     type: {
@@ -54,7 +52,6 @@ transactionSchema.index(
   },
 );
 
-// Create and export the model
 const Transaction = model<ITransaction>('Transaction', transactionSchema);
 
 export default Transaction;

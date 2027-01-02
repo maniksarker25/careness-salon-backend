@@ -20,7 +20,6 @@ const handleConnectedAccountWebhook = async (req: Request, res: Response) => {
   const sig = req.headers['stripe-signature'];
 
   try {
-    // Verify the event
     const event = stripe.webhooks.constructEvent(
       req.body,
       sig as string,

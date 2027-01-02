@@ -30,7 +30,6 @@ const deleteAdmin = catchAsync(async (req, res) => {
   });
 });
 
-// update shop status
 const updateAdminStatus = catchAsync(async (req, res) => {
   const result = await AdminServices.updateAdminStatus(
     req?.params?.id,

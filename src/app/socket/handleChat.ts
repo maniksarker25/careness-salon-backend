@@ -28,7 +28,7 @@ const MAX_URL_LENGTH = 2048;
 // Simple per-socket flood protection
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 10_000;
-// Typing events are frequent, so they get their own (higher) limit
+// typing events are frequent: higher limit
 const TYPING_LIMIT_MAX = 40;
 const MAX_VERIFIED_RECEIVERS = 50;
 
@@ -61,8 +61,7 @@ export const emitTotalUnseenConversation = async (
   }
 };
 
-// Finds the conversation of a pair or creates it. `participantKey` is unique,
-// so two simultaneous first messages cannot create two conversations.
+// unique `participantKey` prevents duplicate conversations
 const getOrCreateConversation = async (
   participantKey: string,
   participants: string[],
@@ -104,8 +103,7 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     return windowCount > RATE_LIMIT_MAX;
   };
 
-  // Receivers already checked for "exists + opposite role", so a burst of
-  // typing events costs one DB lookup per receiver, not one per event.
+  // receivers already verified, to avoid a DB lookup per typing event
   const verifiedReceivers = new Set<string>();
   let typingWindowStart = Date.now();
   let typingCount = 0;
@@ -119,7 +117,6 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     return typingCount > TYPING_LIMIT_MAX;
   };
 
-  // badge count on connect / on demand
   emitTotalUnseenConversation(io, profileId, socket).catch((error) =>
     console.error('totalUnseenConversation error:', error),
   );
@@ -131,10 +128,7 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     }
   });
 
-  // ------------------------------------------------------- open / close
-  // payload: { otherProfileId }  - the chat screen with that user is now open.
-  // Used only to skip the push notification for messages the user is already
-  // looking at. Cleared by chat:close and automatically on disconnect.
+  // chat:open { otherProfileId }: suppresses pushes for the chat on screen
   socket.on('chat:open', (data: any) => {
     const otherProfileId = String(data?.otherProfileId || '');
     socket.data.activeChatWith = Types.ObjectId.isValid(otherProfileId)
@@ -145,10 +139,8 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     socket.data.activeChatWith = null;
   });
 
-  // ---------------------------------------------------------------- send
-  // payload: { receiver, text?, imageUrl?, videoUrl?, pdfUrl? }
-  // `receiver` is the other side's PROFILE id (Client._id / Customer._id).
-  // The sender is always the authenticated socket user, never taken from the payload.
+  // send { receiver (profile id), text?, imageUrl?, videoUrl?, pdfUrl? }
+  // sender always comes from the socket auth, never the payload
   socket.on('send-message', async (data: any, callback?: any) => {
     const reply = (body: Record<string, unknown>) => {
       if (typeof callback === 'function') callback(body);
@@ -191,8 +183,7 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
       }
 
       // Customers can only chat with shops and shops only with customers
-      // `receiver` is the profile id; a user account id is accepted as well so a
-      // first message to a not-yet-known conversation is not dropped.
+      // `receiver` may also be a user id, so a first message is not dropped
       const ReceiverModel: any = receiverModel === 'Client' ? Client : Customer;
       const receiverFields =
         receiverModel === 'Client'
@@ -284,9 +275,7 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     }
   });
 
-  // -------------------------------------------------------------- typing
-  // payload: { receiver, isTyping }  - not stored, only relayed to the receiver.
-  // Invalid or flooding events are silently dropped (typing is best effort).
+  // typing { receiver, isTyping }: relayed only, best effort
   socket.on('typing', async (data: any) => {
     try {
       const receiverId = String(data?.receiver || '');
@@ -320,8 +309,7 @@ const handleChat = (io: IOServer, socket: Socket, ctx: ChatSocketContext) => {
     }
   });
 
-  // ---------------------------------------------------------------- seen
-  // payload: { conversationId }  - marks everything addressed to me as seen
+  // seen { conversationId }
   socket.on('seen', async (data: any) => {
     try {
       const conversationId = String(data?.conversationId || '');

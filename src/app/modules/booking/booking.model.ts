@@ -36,14 +36,11 @@ const BookingSchema = new Schema<IBooking>(
     customerId: {
       type: Schema.Types.ObjectId,
       ref: 'Customer',
-      // required: true,
       default: null,
     },
     shopId: { type: Schema.Types.ObjectId, ref: 'Client', required: true },
     staffId: { type: Schema.Types.ObjectId, ref: 'Staff', required: true },
-    // serviceIds: [{ type: Schema.Types.ObjectId, ref: 'Service', required: true }],
     services: [servicesSchema],
-    // products:[productsSchema],
     startTime: { type: Date, required: true },
     endTime: { type: Date, required: true },
     status: {
@@ -74,13 +71,11 @@ const BookingSchema = new Schema<IBooking>(
     checkoutSessionId: {
       type: String,
     },
-    // set when staff marks the customer as a no-show; pay-on-shop no-shows
-    // never collect payment, so they must not count as revenue
+    // no-shows at pay-on-shop must not count as revenue
     isNoShow: { type: Boolean, default: false },
     // customer cancelled a pay-at-salon booking less than 24 hours before start
     isShortNoticeCancellation: { type: Boolean, default: false },
-    // True only while this row occupies the staff slot (pending or booked).
-    // Cleared on complete/cancel so the partial unique index releases the time.
+    // true while occupying the staff slot (partial unique index)
     slotHeld: { type: Boolean, select: false },
     // Walk-in customer details, only set on bookings the shop creates itself.
     walkInCustomerName: { type: String, trim: true, maxlength: 100 },
@@ -89,13 +84,10 @@ const BookingSchema = new Schema<IBooking>(
     // Proof that the customer accepted the terms and privacy policy.
     termsAcceptedAt: { type: Date },
     termsVersion: { type: String, trim: true, maxlength: 50 },
-    // § 356 (5) BGB: customer asked the salon to start before the withdrawal
-    // period ends and knows the right lapses on full performance (CR-05).
+    // § 356 (5) BGB withdrawal waiver (CR-05); old rows only
     withdrawalWaiverAt: { type: Date },
     pendingRequest: { type: pendingRequestSchema, default: null },
-    // 'destination' = Stripe destination charge: money held on the salon's
-    // connected account, released 48h after the appointment (BookingPayment).
-    // Absent on older online bookings (separate charge + transfer).
+    // Stripe destination charge (BookingPayment ledger); absent on older online bookings
     stripeChargeModel: { type: String, enum: ['destination'] },
     // who cancelled and why (salon "mark as cancelled", accepted requests)
     canceledBy: { type: String, enum: ['customer', 'client', 'system'] },
@@ -103,15 +95,13 @@ const BookingSchema = new Schema<IBooking>(
     canceledAt: { type: Date },
     // user account that cancelled (salon-side log, Q7b)
     canceledByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
-    // L-06: the customer / salon deleted its account. Free text is removed;
-    // bookings with money involved are kept until `retentionUntil` (§ 147 AO)
-    // and blocked from further processing.
+    // L-06: account deleted. Money-related bookings are kept blocked until `retentionUntil` (§ 147 AO).
     personalDataErasedAt: { type: Date },
     retentionUntil: { type: Date },
   },
   {
     timestamps: true,
-    // `displayStatus` is computed; `id: false` keeps the JSON shape otherwise unchanged
+    // `id: false` keeps the JSON shape unchanged despite virtuals
     id: false,
     toJSON: { virtuals: true },
   },

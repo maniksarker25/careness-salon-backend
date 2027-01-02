@@ -1,10 +1,4 @@
-/**
- * Normalizes a phone number before it is persisted.
- *
- * Strips spaces/dashes/parentheses, and for German numbers (+49 country code)
- * drops the national trunk "0" that sometimes gets typed/pasted along with
- * the country code (e.g. "+49 0152 59754290" -> "+4915259754290").
- */
+/** Strips separators and the trunk "0" after +49 before persisting. */
 const formatPhoneNumber = (phoneNumber?: string | null) => {
   if (!phoneNumber) {
     return phoneNumber;

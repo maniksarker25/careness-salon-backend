@@ -75,7 +75,6 @@ const handleWebhook = async (req: Request, res: Response) => {
   const sig = req.headers['stripe-signature'];
 
   try {
-    // Verify the event
     const event = stripe.webhooks.constructEvent(
       req.body,
       sig as string,
@@ -84,19 +83,6 @@ const handleWebhook = async (req: Request, res: Response) => {
 
     await processStripeWebhookEvent(event, 'platform', async () => {
       switch (event.type) {
-      //   case 'payment_intent.succeeded': {
-      //     const paymentIntent = event.data.object as Stripe.PaymentIntent;
-      //     console.log(paymentIntent.metadata);
-      //     const { userId, paymentPurpose } = paymentIntent.metadata;
-
-      //     console.log(
-      //       `Payment successful for user ${userId}, subscription ${userId}`,
-      //     );
-      //     // await handlePaymentSuccess(userId, paymentPurpose);
-      //     // Update subscription status in your database
-
-      //     break;
-      //   }
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
 

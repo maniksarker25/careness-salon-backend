@@ -19,7 +19,6 @@ const superAdminSchema = new Schema<ISuperAdmin>(
     },
     phone: {
       type: String,
-      // unique: true,
     },
     email: {
       type: String,

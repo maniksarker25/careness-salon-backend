@@ -1,5 +1,5 @@
 import httpStatus from 'http-status';
-import Stripe from 'stripe'; // Import Stripe using ES module syntax
+import Stripe from 'stripe';
 import config from '../../config';
 import AppError from '../../error/appError';
 import {
@@ -40,8 +40,7 @@ const createConnectedAccountAndOnboardingLink = async (
         tos_acceptance: {
           service_agreement: 'recipient',
         },
-        // funds stay on the account until the 48h refund window has passed;
-        // the platform triggers the payouts (bookingPayment.service.ts)
+        // funds are held until the refund window passes; the platform triggers payouts
         settings: { payouts: { schedule: { interval: 'manual' } } },
       })
     ).id;
@@ -62,7 +61,6 @@ const createConnectedAccountAndOnboardingLink = async (
     );
   }
 
-  // Step 2: Create the onboarding link
   const onboardingLink = await stripe.accountLinks.create({
     account: accountId,
     refresh_url: `${config.stripe.onboarding_refresh_url}?accountId=${accountId}`,

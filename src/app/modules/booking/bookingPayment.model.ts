@@ -1,14 +1,8 @@
 import { model, Schema, Types } from 'mongoose';
 
 /**
- * Ledger row for an online booking paid as a Stripe destination charge: the
- * money sits on the salon's connected account (manual payout schedule) and
- * is released for payout once the refund window has passed.
- *
- * Refund amounts are never stored here: they are summed from BookingRefund
- * rows, so there is one source of truth. `lockUntil` is a short mutex held
- * while a refund is reserved or the payment is released, so two refunds can
- * never exceed the paid amount and no refund can slip in during release.
+ * Ledger row of a Stripe destination charge (held on the salon account until released).
+ * Refund totals are summed from BookingRefund rows; `lockUntil` is a mutex for refund/release.
  */
 export const BOOKING_PAYMENT_STATUS = {
   HELD: 'held',

@@ -1,13 +1,11 @@
 import { z } from 'zod';
 import { ENUM_PAYMENT_TYPE } from '../../utilities/enum';
 
-// Schema for individual services
 const serviceSchema = z.object({
   serviceId: z.string().nonempty('Service ID is required'),
   price: z.number().positive('Price must be a positive number'),
 });
 
-// Main Booking Schema
 const bookingValidationSchema = z.object({
   customerId: z.string().nonempty('Customer ID is required'),
   shopId: z.string().nonempty('Shop ID is required'),

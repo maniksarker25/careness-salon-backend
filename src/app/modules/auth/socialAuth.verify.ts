@@ -1,13 +1,6 @@
 /**
- * Google / Apple identity verification.
- *
- * The app never sends an e-mail we trust: it sends the provider's signed ID
- * token, we verify signature (provider JWKS), issuer, audience and expiry here
- * and read the identity from the verified claims only.
- *
- * Apple also requires that we revoke the user's Apple token when the account
- * is deleted (App Store guideline 5.1.1(v)); for that the authorization code
- * from the first sign-in is exchanged for a refresh token, stored encrypted.
+ * Google / Apple ID token verification (signature, issuer, audience, expiry).
+ * Apple's refresh token is stored encrypted so it can be revoked on deletion (guideline 5.1.1(v)).
  */
 import crypto from 'crypto';
 import httpStatus from 'http-status';
@@ -176,8 +169,7 @@ export const verifySocialIdentity = async (input: {
     email,
     emailVerified,
     isPrivateEmail: isTrue(claims.is_private_email),
-    // name typed in the app wins; Google also has it in the token, Apple
-    // hands it to the app only on the very first sign-in
+    // typed name wins; Apple only provides it on the very first sign-in
     firstName: clean(input.firstName) ?? clean(claims.given_name),
     lastName: clean(input.lastName) ?? clean(claims.family_name),
     picture: typeof claims.picture === 'string' ? claims.picture : undefined,
@@ -185,7 +177,7 @@ export const verifySocialIdentity = async (input: {
   };
 };
 
-// ------------------------------------------------------------ Apple tokens
+// Apple tokens
 
 const appleConfigured = () =>
   Boolean(
@@ -223,10 +215,7 @@ export const decryptSecret = (stored: string) => {
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
 };
 
-/**
- * Exchanges Apple's one-time authorization code for a refresh token and
- * returns it encrypted. Best effort: sign-in never fails because of this.
- */
+/** Exchanges Apple's one-time code for an encrypted refresh token. Best effort: never fails sign-in. */
 export const exchangeAppleAuthorizationCode = async (
   authorizationCode?: string,
 ): Promise<string | undefined> => {

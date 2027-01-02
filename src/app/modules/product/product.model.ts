@@ -31,5 +31,4 @@ const ProductSchema: Schema = new Schema<IProduct>({
   },
 });
 
-// Export the model
 export const Product = model<IProduct>('Product', ProductSchema);

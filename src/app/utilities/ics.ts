@@ -8,7 +8,7 @@ const escapeText = (value: string) =>
     .replace(/,/g, '\\,')
     .replace(/\r?\n/g, '\\n');
 
-// RFC 5545: lines are limited to 75 octets; continuation lines start with a space.
+// RFC 5545: fold lines at 75 octets
 const fold = (line: string) => {
   const chunks: string[] = [];
   let rest = line;

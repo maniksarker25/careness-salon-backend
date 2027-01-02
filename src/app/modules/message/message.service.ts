@@ -22,8 +22,7 @@ const getPaging = (query: Record<string, unknown>) => ({
   limit: getPositiveNumber(query.limit, 20, 100),
 });
 
-// Both message endpoints return exactly this shape:
-//   { conversationId, userData, meta, result }
+// both message endpoints return this shape
 const emptyPage = (
   query: Record<string, unknown>,
   conversationId: unknown,
@@ -118,8 +117,7 @@ const getMessagePage = async (
   };
 };
 
-// Messages of one conversation, newest first, paginated. Only a participant
-// of the conversation can read it.
+// newest first; participants only
 const getMessagesByConversationId = async (
   profileId: string,
   conversationId: string,
@@ -144,7 +142,6 @@ const getMessagesByConversationId = async (
 
   if (!conversation) return emptyPage(query, conversationId, null);
 
-  // the other participant (id + model are paired by array position)
   const otherIndex = conversation.participants.findIndex(
     (participant) => participant.toString() !== profileId,
   );

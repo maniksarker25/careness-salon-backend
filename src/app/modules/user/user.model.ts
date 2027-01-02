@@ -14,7 +14,6 @@ const userSchema = new Schema<TUser>(
   {
     email: {
       type: String,
-      // required: true,
       match: [
         // permissive: long TLDs (.info, .berlin) and "+" are valid addresses
         /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,
@@ -134,11 +133,9 @@ userSchema.post('save', function (doc, next) {
   doc.password = '';
   next();
 });
-// statics method for check is user exists
 userSchema.statics.isUserExists = async function (email: string) {
   return await User.findOne({ email }).select('+password');
 };
-// statics method for check password match  ----
 userSchema.statics.isPasswordMatched = async function (
   plainPasswords: string,
   hashPassword: string,

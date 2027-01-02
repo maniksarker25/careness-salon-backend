@@ -19,8 +19,7 @@ export type TEffectiveHours =
 
 const CLOSED: TEffectiveHours = { isOpen: false };
 
-// German week order (Monday first). Used to sort business hours for display,
-// since documents come back from MongoDB in insertion order.
+// Monday-first order for display
 export const WEEKDAY_ORDER = [
   'Monday',
   'Tuesday',
@@ -52,14 +51,7 @@ const isUsable = (hours?: TDayHours | null): hours is Required<TDayHours> =>
   !!normalizeTime(hours.openTime) &&
   !!normalizeTime(hours.closeTime);
 
-/**
- * Single source of truth for "when can this staff member be booked on a day".
- * A day is bookable only if BOTH the shop and the staff member are open, and
- * the bookable window is the overlap of the two. Because it is derived from
- * the current records on every call, closing a shop day (or changing hours)
- * takes effect immediately for customers - nothing has to be copied or synced.
- * Missing records are treated as closed (fail safe).
- */
+/** Bookable window = overlap of shop and staff hours; missing records count as closed. */
 export const resolveEffectiveHours = (
   shopHours?: TDayHours | null,
   staffHours?: TDayHours | null,
@@ -98,11 +90,7 @@ export const loadHoursByDay = async (shopId: unknown, staffId: unknown) => {
   return { shop, staff };
 };
 
-/**
- * Throws unless the whole appointment [startDate, endDate) lies inside the
- * shop's and the staff member's working hours for that salon-local date.
- * Used by every code path that creates or moves a booking.
- */
+/** Throws unless [startDate, endDate) is inside shop and staff hours; used whenever a booking moves. */
 export const assertWithinBusinessHours = async (params: {
   shopId: unknown;
   staffId: unknown;

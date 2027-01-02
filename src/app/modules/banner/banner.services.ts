@@ -3,7 +3,6 @@ import AppError from '../../error/appError';
 import { IAppBanner, IShopBanner } from './banner.interface';
 import { AppBanner, ShopBanner } from './banner.model';
 
-// shop banner ------------------------
 const createShopBannerIntoDB = async (shopId: string, payload: IShopBanner) => {
   const result = await ShopBanner.create({ ...payload, shop: shopId });
   return result;
@@ -46,7 +45,6 @@ const updateShopBanner = async (
   );
   return result;
 };
-// app banner ------------------------
 const createAppBannerIntoDB = async (payload: IAppBanner) => {
   const result = await AppBanner.create(payload);
   return result;

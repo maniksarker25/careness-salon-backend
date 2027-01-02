@@ -1,11 +1,6 @@
 import { model, Schema, Types } from 'mongoose';
 
-/**
- * One refund of a destination-charge booking payment: queue entry and audit
- * log (who refunded, when, how much, why). Refunds always go back against the
- * original payment; the salon's share is reversed and the platform fee is
- * refunded proportionally (Stripe `reverse_transfer` + `refund_application_fee`).
- */
+/** Refund queue entry and audit log; reverses the salon share and platform fee proportionally. */
 export const BOOKING_REFUND_STATUS = {
   PENDING: 'pending',
   PROCESSING: 'processing',
@@ -44,8 +39,7 @@ export interface IBookingRefund {
   currency: string;
   reason: BookingRefundReason;
   note?: string;
-  // the salon keeps its share fee-free (cancellation / no-show): after the
-  // refund the rest of the platform fee is refunded to the salon as well
+  // cancellation / no-show: also refund the rest of the platform fee
   waiveRemainingFee: boolean;
   initiatedBy: {
     role: 'client' | 'customer' | 'admin' | 'system';

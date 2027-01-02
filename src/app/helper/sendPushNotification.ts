@@ -3,18 +3,18 @@ import axios from 'axios';
 import config from '../config';
 
 interface INotificationPayload {
-  playerIds: string[]; // List of OneSignal Player IDs to send notification to
-  message: string; // The message body of the notification
-  heading?: string; // The title/heading of the notification
-  url?: string; // Optional URL to open when notification is clicked
-  data?: object; // Optional additional data to send with the notification
+  playerIds: string[];
+  message: string;
+  heading?: string;
+  url?: string;
+  data?: object;
   collapseId?: string; // Same id replaces the previous push instead of stacking
 }
 
 const sendNotification = async ({
   playerIds,
   message,
-  heading = 'Notification', // Default heading
+  heading = 'Notification',
   url,
   data,
   collapseId,
@@ -33,12 +33,12 @@ const sendNotification = async ({
   try {
     const payload = {
       app_id: config.onesignal.appId,
-      include_subscription_ids: playerIds, // Send notification to these OneSignal subscription IDs
+      include_subscription_ids: playerIds,
       target_channel: 'push',
       contents: { en: message },
       headings: { en: heading },
-      url, // Optional URL to open on notification click
-      data, // Optional data (e.g., order info)
+      url,
+      data,
       ...(collapseId ? { collapse_id: collapseId } : {}),
     };
 

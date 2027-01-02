@@ -3,7 +3,6 @@ import catchAsync from '../../utilities/catchasync';
 import sendResponse from '../../utilities/sendResponse';
 import bannerServices from './banner.services';
 
-// shop banner
 const createShopBanner = catchAsync(async (req, res) => {
   const { files } = req;
   if (files && typeof files === 'object' && 'shop_banner' in files) {
@@ -61,7 +60,6 @@ const updateShopBanner = catchAsync(async (req, res) => {
     data: result,
   });
 });
-// shop banner
 const createAppBanner = catchAsync(async (req, res) => {
   const { files } = req;
   if (files && typeof files === 'object' && 'app_banner' in files) {

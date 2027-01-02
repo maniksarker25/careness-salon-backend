@@ -28,7 +28,6 @@ const clientSchema = new Schema<IClient>(
     },
     shopCategoryId: {
       type: Schema.Types.ObjectId,
-      // required:true,
       ref: 'ShopCategory',
     },
     firstName: { type: String, required: true },
@@ -59,7 +58,6 @@ const clientSchema = new Schema<IClient>(
 
     location: {
       type: locationSchema,
-      // required: true,
       index: '2dsphere',
     },
     profile_image: { type: String, default: '' },
@@ -69,8 +67,7 @@ const clientSchema = new Schema<IClient>(
     branchCode: { type: String },
     bankCity: { type: String },
     payOnShopChargeDueAmount: { type: Number, default: 0 },
-    // B-12: salon chooses whether completed pay-at-salon bookings appear in
-    // its transaction log (off by default)
+    // B-12: show completed pay-at-salon bookings in the transaction log
     showPayOnShopInTransactions: { type: Boolean, default: false },
     address: {
       type: String,
@@ -98,8 +95,7 @@ const clientSchema = new Schema<IClient>(
     isDeleted: { type: Boolean, default: false },
     stripAccountId: { type: String },
     isStripeConnected: { type: Boolean, default: false },
-    // set once the connected account runs on a manual payout schedule; only
-    // then are bookings charged as destination charges (held on the account)
+    // manual payouts: required for destination charges
     stripeManualPayouts: { type: Boolean, default: false },
   },
   {

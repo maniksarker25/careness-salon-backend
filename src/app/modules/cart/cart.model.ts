@@ -1,4 +1,3 @@
-// cart.model.ts
 import { model, Schema } from 'mongoose';
 import { ICart } from './cart.interface';
 import { deliveryFee } from './cart.constaint';
@@ -55,7 +54,6 @@ const CartSchema = new Schema<ICart>(
   },
 );
 
-// Pre-save middleware to calculate totalQuantity and totalPrice
 CartSchema.pre<ICart>('save', function (next) {
   this.totalQuantity = this.items.reduce((acc, item) => acc + item.quantity, 0);
   this.subTotal = this.items.reduce(

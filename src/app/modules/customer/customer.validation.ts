@@ -36,18 +36,11 @@ const updateCustomerProfileValidationSchema = z.object({
         invalid_type_error: 'Last name must be a string',
       })
       .optional(),
-    // email: z.string().email('Invalid email format').optional(),
     phoneNumber: z
       .string()
       .min(1, 'Phone number is required')
       .max(15)
       .optional(),
-    // location: z
-    //   .object({
-    //     type: z.literal('Point'),
-    //     coordinates: z.tuple([z.number(), z.number()]),
-    //   })
-    //   .optional(),
     city: z.string({ required_error: 'City is required' }).optional(),
     country: z.string({ required_error: 'Country is required' }).optional(),
     // optional personal data (GDPR data minimisation); '' removes the value
@@ -63,7 +56,6 @@ const updateCustomerProfileValidationSchema = z.object({
   }),
 });
 
-// complete profile validation
 const completeCustomerProfileValidationSchema = z.object({
   body: z.object({
     phoneNumber: z.string().optional(),

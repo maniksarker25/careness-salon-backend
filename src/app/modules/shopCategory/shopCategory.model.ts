@@ -8,10 +8,6 @@ const ShopCategorySchema: Schema = new Schema(
       required: true,
       unique: true,
     },
-    // profitOnCategory: {
-    //   type: Number,
-    //   required: true,
-    // },
     status: {
       type: String,
       enum: ['active', 'inactive'],

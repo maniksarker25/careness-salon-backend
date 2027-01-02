@@ -11,12 +11,7 @@ type NewBookingNotificationInput = {
   totalPrice?: number;
 };
 
-/**
- * A booking became `booked`: notify the salon (BOOKING_CREATED), confirm to the
- * customer (BOOKING_CONFIRMED + email) and schedule reminders / review request.
- * Never throws: the booking is already saved, so a notification problem must
- * not turn a successful booking into an error response.
- */
+/** Booking became `booked`: notify and schedule reminders. Never throws (booking already saved). */
 const emitNewBookingNotification = async (
   booking: NewBookingNotificationInput,
 ) => {

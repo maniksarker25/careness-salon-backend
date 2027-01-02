@@ -4,7 +4,6 @@ import sendResponse from '../../utilities/sendResponse';
 import ClientServices from './client.services';
 
 const updateClientProfile = catchAsync(async (req, res) => {
-  // console.log(req);
   const { files } = req;
   if (files && typeof files === 'object' && 'profile_image' in files) {
     req.body.profile_image = files['profile_image'][0].path;
@@ -51,7 +50,6 @@ const updateClientStatus = catchAsync(async (req, res) => {
 const getNearbyShop = catchAsync(async (req, res) => {
   const result = await ClientServices.getNearbyShopWithTime(
     req?.user?.profileId,
-    // req?.body,
     req.query,
   );
   sendResponse(res, {

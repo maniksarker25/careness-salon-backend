@@ -12,36 +12,18 @@ const createProductIntoDB = async (shopId: string, payload: IProduct) => {
   return result;
 };
 
-// const getAllProduct = async (query: Record<string, any>) => {
-//   const productQuery = new QueryBuilder(Product.find(), query)
-//     .search(['name'])
-//     .filter()
-//     .sort()
-//     .paginate()
-//     .fields();
-//   const meta = await productQuery.countTotal();
-//   const result = await productQuery.modelQuery;
-
-//   return {
-//     meta,
-//     result,
-//   };
-// };
-
 const getAllProduct = async (query: Record<string, any>) => {
-  // Step 1: Aggregate total sales and total sold count for each product
   const totalProductData = await Booking.aggregate([
-    { $unwind: '$products' }, // Unwind products array in each booking
+    { $unwind: '$products' },
     {
       $group: {
         _id: '$products.productId',
-        totalSales: { $sum: '$products.price' }, // Sum up the price for total sales
-        totalSold: { $sum: 1 }, // Count each occurrence as a booking
+        totalSales: { $sum: '$products.price' },
+        totalSold: { $sum: 1 },
       },
     },
   ]);
 
-  // Step 2: Create a mapping for quick lookup of total sales and sold count by productId
   const productDataMap = totalProductData.reduce(
     (acc: any, data: any) => {
       acc[data._id.toString()] = {
@@ -53,7 +35,6 @@ const getAllProduct = async (query: Record<string, any>) => {
     {} as Record<string, { totalSales: number; totalSold: number }>,
   );
 
-  // Step 3: Build the product query with pagination, search, etc.
   const productQuery = new QueryBuilder(
     Product.find().populate({ path: 'shop', select: 'shopName' }),
     query,
@@ -67,7 +48,6 @@ const getAllProduct = async (query: Record<string, any>) => {
   const meta = await productQuery.countTotal();
   const result = await productQuery.modelQuery;
 
-  // Step 4: Add totalSales and totalSold to each product in the result
   const resultWithSalesAndSold = result.map((product) => {
     const productId = product._id.toString();
     const { totalSales = 0, totalSold = 0 } = productDataMap[productId] || {};
@@ -94,7 +74,7 @@ const updateProduct = async (
   shopId: string,
   payload: Partial<IProduct>,
 ) => {
-  //!TODO: need to use id and shop id both for update product
+  // TODO: use id and shop id both for update product
   const product = await Product.findOne({ _id: id, shop: shopId });
   if (!product) {
     throw new AppError(httpStatus.BAD_REQUEST, 'Unauthorized access');
@@ -112,7 +92,7 @@ const updateProduct = async (
 };
 
 const deleteProductFromDB = async (id: string, profileId: string) => {
-  //!TODO: need to use id and shop id both for update product
+  // TODO: use id and shop id both for delete product
   const result = await Product.findOneAndDelete({ _id: id, shop: profileId });
   return result;
 };
@@ -130,24 +110,7 @@ const changeProductStatus = async (
   return result;
 };
 
-// const getMyProducts = async (shopId: string, query: Record<string, any>) => {
-//   const productQuery = new QueryBuilder(Product.find({ shop: shopId }), query)
-//     .search(['name'])
-//     .filter()
-//     .sort()
-//     .paginate()
-//     .fields();
-//   const meta = await productQuery.countTotal();
-//   const result = await productQuery.modelQuery;
-
-//   return {
-//     meta,
-//     result,
-//   };
-// };
-
 const getShopProducts = async (shopId: string, query: Record<string, any>) => {
-  // Fetch active discount for the shop
   const now = new Date();
   const discount: any = await Discount.findOne({
     shop: shopId,
@@ -155,7 +118,6 @@ const getShopProducts = async (shopId: string, query: Record<string, any>) => {
     discountEndDate: { $gte: now },
   });
 
-  // Create a query to retrieve products based on the provided criteria
   const productQuery = new QueryBuilder(Product.find({ shop: shopId }), query)
     .search(['name'])
     .filter()
@@ -166,14 +128,9 @@ const getShopProducts = async (shopId: string, query: Record<string, any>) => {
   const meta = await productQuery.countTotal();
   let products = await productQuery.modelQuery;
 
-  // If there is an active discount, apply it to eligible products
   if (discount) {
     const isAllServices = discount.services === 'all-services';
-    // const discountProducts = isAllServices
-    //   ? products
-    //   : products.filter(product => discount.products.includes(product._id));
 
-    // Add discount price to eligible products
     products = products.map((product) => {
       if (isAllServices || (discount.products && discount.products.includes(product._id))) {
         const discountAmount =
@@ -195,19 +152,17 @@ const getShopProducts = async (shopId: string, query: Record<string, any>) => {
 };
 
 const getMyProducts = async (shopId: string, query: Record<string, any>) => {
-  // Step 1: Aggregate total sales and total sold count for each product
   const totalProductData = await Booking.aggregate([
-    { $unwind: '$products' }, // Unwind products array in each booking
+    { $unwind: '$products' },
     {
       $group: {
         _id: '$products.productId',
-        totalSales: { $sum: '$products.price' }, // Sum up the price for total sales
-        totalSold: { $sum: 1 }, // Count each occurrence as a booking
+        totalSales: { $sum: '$products.price' },
+        totalSold: { $sum: 1 },
       },
     },
   ]);
 
-  // Step 2: Create a mapping for quick lookup of total sales and sold count by productId
   const productDataMap = totalProductData.reduce(
     (acc: any, data: any) => {
       acc[data._id.toString()] = {
@@ -219,7 +174,6 @@ const getMyProducts = async (shopId: string, query: Record<string, any>) => {
     {} as Record<string, { totalSales: number; totalSold: number }>,
   );
 
-  // Step 3: Build the product query with pagination, search, etc.
   const productQuery = new QueryBuilder(Product.find({ shop: shopId }), query)
     .search(['name'])
     .filter()
@@ -230,7 +184,6 @@ const getMyProducts = async (shopId: string, query: Record<string, any>) => {
   const meta = await productQuery.countTotal();
   const result = await productQuery.modelQuery;
 
-  // Step 4: Add totalSales and totalSold to each product in the result
   const resultWithSalesAndSold = result.map((product) => {
     const productId = product._id.toString();
     const { totalSales = 0, totalSold = 0 } = productDataMap[productId] || {};

@@ -173,8 +173,7 @@ export const bookingVars = (
   payOnShop: ctx.booking?.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP,
 });
 
-/* The recipient's language is only known inside notify(), so the booking
- * dependent parts (vars, email) are built lazily per language. */
+// built lazily: the recipient's language is only known inside notify()
 type LangBuilder<T> = (lang: NotifLang) => T;
 const byLang = <T>(build: LangBuilder<T>) => ({
   de: build('de'),
@@ -215,7 +214,7 @@ const buildEmail =
     };
   };
 
-/** Salon gets notified of a new booking; the customer gets the confirmation; reminders are scheduled. */
+/** Notifies salon and customer of a new booking and schedules reminders. */
 export const onBookingConfirmed = async (bookingOrId: any) => {
   const ctx = await loadBookingContext(bookingOrId);
   if (!ctx) return;
@@ -225,7 +224,6 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
 
   const vars = byLang((lang) => bookingVars(ctx, lang));
 
-  // salon: BOOKING_CREATED
   await notify({
     type: 'BOOKING_CREATED',
     category: 'bookings',
@@ -233,7 +231,7 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
     dedupeKey: `booking_${bookingId}_created`,
     bookingId,
     image: customerImage(ctx),
-    vars: vars.de, // replaced below per language
+    vars: vars.de,
     meta: {
       customerId: booking.customerId.toString(),
       shopId: booking.shopId.toString(),
@@ -281,7 +279,6 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
       }
     : null;
 
-  // customer: BOOKING_CONFIRMED (email can never be switched off)
   await notify({
     type: 'BOOKING_CONFIRMED',
     category: 'bookings',
@@ -298,8 +295,7 @@ export const onBookingConfirmed = async (bookingOrId: any) => {
       const title = renderNotification('BOOKING_CONFIRMED', lang, v).title;
       const isPayOnShop =
         ctx.booking.paymentType === ENUM_PAYMENT_TYPE.PAY_ON_SHOP;
-      // L-02 / Q2: policy of this booking, then the legal section with the
-      // T&C version the customer accepted (inline, a link is not enough)
+      // L-02 / Q2: policy, then legal section with the accepted T&C version inline
       const sections: EmailSection[] = [
         {
           heading: c.policyHeading,
@@ -413,8 +409,7 @@ export const notifyRequestEvent = async (o: RequestEventOpts) => {
       toCustomer &&
       (o.salonInitiatedCancel ||
         (o.type === 'CANCEL_ACCEPTED' && o.actorRole === 'client'));
-    // L-05: a cancellation by the salon cannot be switched off; other
-    // request answers follow the customer's "requests" setting
+    // L-05: salon cancellations cannot be switched off
     const mandatory = toCustomer && !!o.salonInitiatedCancel;
     lastResult = await notify({
       type: o.type,
@@ -586,12 +581,7 @@ export const notifyBookingMarkedCanceled = async (opts: {
   } as NotifyInput);
 };
 
-/**
- * Q7b: a walk-in booking (no customer account) was cancelled by the salon.
- * The notice goes by e-mail when one was captured at the counter, in German
- * (no language is known for walk-ins). No SMS (client decision 28 Dec 2026).
- * Returns whether the customer was informed.
- */
+/** Q7b: e-mails (German, no SMS) a cancelled walk-in if an address exists; returns whether informed. */
 export const notifyWalkInCanceled = async (opts: {
   bookingId: any;
   reason?: string;
@@ -658,11 +648,7 @@ export const notifyPayoutInitiated = async (opts: {
     },
   } as NotifyInput);
 
-/**
- * Account / payment notices for a salon (activation, fees, payout and payment
- * problems): stored and pushed in the salon owner's language. `email` adds a
- * message on the shared layout (always sent, these are account notices).
- */
+/** Salon account / payment notices; the optional e-mail is always sent. */
 export const notifyShopEvent = async (opts: {
   type: NotificationEvent;
   shopId: string;

@@ -14,7 +14,6 @@ export interface ICustomer {
   country: string;
   gender: (typeof ENUM_GENDER)[keyof typeof ENUM_GENDER];
   age: string;
-  // location: ILocation;
   address: string;
   profile_image: string;
   isProfileComplete: boolean;

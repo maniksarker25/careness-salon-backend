@@ -5,7 +5,6 @@ import productServices from './product.services';
 
 const createProduct = catchAsync(async (req, res) => {
   const { files } = req;
-  // Check if files and store_image exist, and process multiple images
   if (files && typeof files === 'object' && 'product_image' in files) {
     req.body.product_image = files['product_image'][0].path;
   }

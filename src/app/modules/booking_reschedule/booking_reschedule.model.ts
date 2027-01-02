@@ -12,10 +12,6 @@ const BookingRescheduleSchema = new Schema<IBookingReschedule>({
         type: Date,
         required:true
     },
-    // rescheduleTime: {
-    //     type: String,
-    //     required: true,
-    // },
     status:{
         type:String,
         enum:Object.values(ENUM_RESCHEDULE_STATUS),
@@ -23,7 +19,7 @@ const BookingRescheduleSchema = new Schema<IBookingReschedule>({
     }
     
 }, {
-    timestamps: true, // Optional: Adds createdAt and updatedAt fields
+    timestamps: true,
 });
 
 export const RescheduleRequest = model("RescheduleRequest", BookingRescheduleSchema);

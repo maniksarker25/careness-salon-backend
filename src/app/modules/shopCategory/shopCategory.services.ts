@@ -46,13 +46,10 @@ const getAllShopCategory = async (query: Record<string, any>) => {
 
   const meta = await shopCategoryQuery.countTotal();
 
-  // Step 1: Fetch filtered shop categories
   const shopCategories = await shopCategoryQuery.modelQuery;
 
-  // Step 2: Aggregate total service count and sales
   const shopCategoryIds = shopCategories.map((category: any) => category._id);
 
-  // Aggregate total services count for each shop category
   const serviceCounts = await Service.aggregate([
     { $match: { shopCategory: { $in: shopCategoryIds } } },
     {
@@ -63,7 +60,6 @@ const getAllShopCategory = async (query: Record<string, any>) => {
     },
   ]);
 
-  // Aggregate total sales for each shop category
   const salesData = await Booking.aggregate([
     {
       $match: {
@@ -82,7 +78,6 @@ const getAllShopCategory = async (query: Record<string, any>) => {
     },
   ]);
 
-  // Step 3: Map data back to the shop categories
   const serviceCountsMap = Object.fromEntries(
     serviceCounts.map((item) => [item._id.toString(), item.totalServices]),
   );

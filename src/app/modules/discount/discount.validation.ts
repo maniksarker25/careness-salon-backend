@@ -24,19 +24,6 @@ const createDiscountSchema = z.object({
           message:
             "Services must be 'all-services' or a non-empty array of service IDs.",
         }),
-      // products: z
-      // .union([
-      //   z.literal('all-products'),
-      //   z.array(
-      //     z.string().refine((id) => Types.ObjectId.isValid(id), {
-      //       message: 'Each service ID must be a valid ObjectId.',
-      //     }),
-      //   ),
-      // ])
-      // .refine((val) => val === 'all-products' || val.length > 0, {
-      //   message:
-      //     "Products must be 'all-products' or a non-empty array of product IDs.",
-      // }),
       discountStartDate: z
         .string()
         .refine((date) => !isNaN(new Date(date).getTime()), {

@@ -13,11 +13,7 @@ const parseTimezoneOffset = (req: Request): number | undefined => {
     : undefined;
 };
 
-/**
- * Stores the app's language (Accept-Language) and timezone offset
- * (X-Timezone-Offset, minutes east of UTC) on the user when they changed.
- * Best effort: never fails the request.
- */
+/** Stores app language and timezone offset on the user. Best effort. */
 export const captureClientContext = async (
   req: Request,
   user: { _id: unknown; language?: string; timezoneOffset?: number },

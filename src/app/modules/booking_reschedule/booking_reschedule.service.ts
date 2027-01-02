@@ -119,8 +119,7 @@ const createRescheduleRequest = async (
     endDate,
   });
 
-  // Conflicts with other bookings, including slots held by their open
-  // reschedule requests (this booking itself is ignored)
+  // includes slots held by other open reschedule requests
   const conflicts = await findSlotConflicts({
     staffId: booking.staffId,
     startDate,
@@ -135,7 +134,6 @@ const createRescheduleRequest = async (
     );
   }
 
-  // Opens the request (holds the slot) and notifies the other side
   return createChangeRequest({
     booking,
     type: 'reschedule',
@@ -160,11 +158,7 @@ const changeRescheduleRequestStatus = async (
   return result;
 };
 
-/**
- * Moves the booking to the requested time after re-checking that the slot is
- * still free and inside business hours. Used by the notification based
- * accept and by PATCH /booking/:id/pending-request/respond.
- */
+/** Re-checks slot and business hours, then moves the booking. */
 export const acceptRescheduleCore = async (params: {
   accepter: 'customer' | 'client';
   booking: any;
@@ -178,8 +172,7 @@ export const acceptRescheduleCore = async (params: {
       'Only a booked appointment can be rescheduled',
     );
   }
-  // the requester's time rules were checked when the request was made; on
-  // accepting, the new time only has to be in the future
+  // requester rules were checked at request time; now the time only has to be in the future
   assertNewSlotAllowed(newStart, 'client');
   const endDate = new Date(newStart.getTime() + booking.totalDuration * 60000);
 

@@ -1,9 +1,6 @@
 import mongoose, { model } from 'mongoose';
 
-//! Privacy and policy
-// Customers and salon owners (clients) get separate policies. `description`
-// is the legacy single policy; it mirrors the customer policy so older app
-// builds that only read `description` keep working.
+// Separate policies per app; legacy `description` mirrors the customer one for old builds
 const privacySchema = new mongoose.Schema(
   {
     description: {
@@ -23,7 +20,6 @@ const privacySchema = new mongoose.Schema(
     },
   },
 );
-//! About US
 const aboutUsSchema = new mongoose.Schema(
   {
     description: {
@@ -38,7 +34,7 @@ const aboutUsSchema = new mongoose.Schema(
     },
   },
 );
-//! Imprint (Impressum, required in Germany by § 5 DDG)
+// Imprint (required by § 5 DDG)
 const imprintSchema = new mongoose.Schema(
   {
     description: {
@@ -53,16 +49,13 @@ const imprintSchema = new mongoose.Schema(
     },
   },
 );
-//! Terms Conditions
 const termsAndConditionsSchema = new mongoose.Schema(
   {
     descriptionForCustomerApp: {
       type: String,
-      // required: true,
     },
     descriptionForClientApp: {
       type: String,
-      // required: true,
     },
   },
   {
@@ -72,7 +65,6 @@ const termsAndConditionsSchema = new mongoose.Schema(
     },
   },
 );
-//!Contact US
 const contactUsSchema = new mongoose.Schema(
   {
     email: {
@@ -91,7 +83,6 @@ const contactUsSchema = new mongoose.Schema(
     },
   },
 );
-//!FAQ
 const faqSchema = new mongoose.Schema(
   {
     question: {
@@ -110,7 +101,6 @@ const faqSchema = new mongoose.Schema(
     },
   },
 );
-//!Slider
 const sliderSchema = new mongoose.Schema(
   {
     title: {

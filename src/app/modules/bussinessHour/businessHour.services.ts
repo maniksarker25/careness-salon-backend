@@ -95,11 +95,7 @@ const loadBusyRanges = async (
   ];
 };
 
-/**
- * All 15-minute start times of one salon day. A start is free when the whole
- * service (`durationMs`) fits before closing, overlaps no booking / reschedule
- * hold / block hour and has not begun yet.
- */
+/** 15-minute starts of a salon day; free if the whole service fits and overlaps nothing. */
 const buildDaySlots = (
   date: string,
   effective: { openTime: string; closeTime: string },
@@ -278,8 +274,7 @@ const updateBusinessHour = async (
     );
   }
 
-  // day / entityId / entityType are never editable. null or missing times
-  // mean "leave unchanged" (apps often send null when a day is closed).
+  // day / entityId / entityType are immutable; null times mean unchanged
   const update: Partial<IBusinessHour> = {};
   if (typeof payload.isClosed === 'boolean') update.isClosed = payload.isClosed;
   if (payload.openTime != null) {

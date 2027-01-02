@@ -13,7 +13,6 @@ import {
 } from './manage.model';
 import AppError from '../../error/appError';
 
-//! Imprint (single document, upserted)
 const addImprint = async (payload: { description: string }) => {
   if (!payload?.description?.trim()) {
     throw new AppError(400, 'Imprint description is required');
@@ -28,7 +27,7 @@ const getImprint = async () => {
   return await Imprint.findOne();
 };
 
-//! Shared helpers for per-app legal documents (customer app vs salon/client app)
+// Legal documents per app (customer vs salon)
 export const LEGAL_APPS = ['customer', 'client'] as const;
 export type TLegalApp = (typeof LEGAL_APPS)[number];
 
@@ -48,7 +47,6 @@ const assertLegalApp = (app?: unknown): TLegalApp | undefined => {
   return app as TLegalApp;
 };
 
-// Keep only the string fields we allow to be written.
 const pickStrings = (payload: any, allowed: string[]) => {
   const update: Record<string, string> = {};
   for (const key of allowed) {
@@ -69,7 +67,6 @@ const toAppDocument = (
   updatedAt: doc?.updatedAt,
 });
 
-//! Privacy and policy
 const addPrivacyPolicy = async (payload: any) => {
   const update = pickStrings(payload, [
     'description',
@@ -79,8 +76,7 @@ const addPrivacyPolicy = async (payload: any) => {
   if (!Object.keys(update).length) {
     throw new AppError(400, 'Privacy policy content is required');
   }
-  // Older app builds only read `description`; keep it in sync with the
-  // customer policy so they still show a valid text.
+  // older app builds only read `description`
   if (update.descriptionForCustomerApp !== undefined) {
     update.description = update.descriptionForCustomerApp;
   }
@@ -117,7 +113,6 @@ const deletePrivacyPolicy = async (id: string) => {
   }
   return await PrivacyPolicy.findByIdAndDelete(id);
 };
-//! About us
 const addAboutUs = async (payload: any) => {
   const checkIsExist = await AboutUs.findOne();
   if (checkIsExist) {
@@ -151,7 +146,6 @@ const deleteAboutUs = async (id: string) => {
   }
   return await AboutUs.findByIdAndDelete(id);
 };
-//! Terms Conditions
 const addTermsConditions = async (payload: any) => {
   const update = pickStrings(payload, [
     'descriptionForCustomerApp',
@@ -194,7 +188,6 @@ const deleteTermsConditions = async (id: string) => {
   return await TermsConditions.findByIdAndDelete(id);
 };
 
-//! Contact Us
 const addContactUs = async (payload: any) => {
   return await ContactUs.create(payload);
 };
@@ -219,7 +212,6 @@ const deleteContactUs = async (id: string) => {
   }
   return await ContactUs.findByIdAndDelete(id);
 };
-//! FAQ
 const addFAQ = async (payload: any) => {
   return await FAQ.create(payload);
 };
@@ -247,7 +239,6 @@ const deleteFAQ = async (id: string) => {
   }
   return await FAQ.findByIdAndDelete(id);
 };
-//! Slider
 const addSlider = async (req: Request) => {
   const { files, body } = req;
 
@@ -270,7 +261,6 @@ const getSlider = async () => {
 const editSlider = async (req: Request) => {
   const { files, body } = req;
   const { id } = req.params;
-  // console.log(body);
   let image = undefined;
   //@ts-ignore
   if (files && files.image) {
@@ -283,7 +273,6 @@ const editSlider = async (req: Request) => {
     throw new AppError(404, 'Slider program not found');
   }
   const { ...updateData } = body;
-  // console.log(updateData);
   const result = await Slider.findOneAndUpdate(
     { _id: id },
     {

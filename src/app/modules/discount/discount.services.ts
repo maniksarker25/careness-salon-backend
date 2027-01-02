@@ -32,25 +32,12 @@ const getDiscount = async (shopId: string) => {
     );
   }
 
-  // if (discount.products !== 'all-products') {
-  //   // Ensure TypeScript understands that product IDs are of type ObjectId
-  //   const products = await Promise.all(
-  //     discount.products.map((productId: Types.ObjectId) =>
-  //       Product.findById(productId),
-  //     ),
-  //   );
-  //   //   discount.products = products;
-  //   discount.products = products.filter(
-  //     (product): product is NonNullable<typeof product> => product !== null,
-  //   ) as any;
-  // }
   if (discount.services !== 'all-services') {
     const products = await Promise.all(
       discount.services.map((serviceId: Types.ObjectId) =>
         Service.findById(serviceId).select('serviceName'),
       ),
     );
-    //   discount.products  = products;
     discount.services = products.filter(
       (service): service is NonNullable<typeof service> => service !== null,
     ) as any;

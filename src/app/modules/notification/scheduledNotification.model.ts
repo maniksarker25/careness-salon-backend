@@ -2,9 +2,7 @@ import mongoose, { Schema } from 'mongoose';
 
 export type ScheduledStatus = 'pending' | 'sent' | 'canceled';
 
-// Outbox for notifications that must go out later (reminders, review requests,
-// daily agenda, pushes held back by quiet hours). `key` makes scheduling and
-// sending idempotent: inserting an existing key is a no-op.
+// Outbox for delayed notifications; `key` makes scheduling and sending idempotent
 const scheduledNotificationSchema = new Schema(
   {
     key: { type: String, required: true, unique: true },

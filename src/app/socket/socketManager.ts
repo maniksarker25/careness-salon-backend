@@ -53,9 +53,7 @@ const getTokenFromSocket = (socket: Socket): string | undefined => {
   return /^bearer$/i.test(scheme) && token ? token : raw;
 };
 
-// Verifies the JWT and the account state (same rules as the REST `auth`
-// middleware). The identity always comes from the token, never from what the
-// client sends.
+// same checks as REST `auth`; identity comes only from the token
 const authenticateSocket = async (
   socket: Socket,
 ): Promise<AuthenticatedSocketUser> => {

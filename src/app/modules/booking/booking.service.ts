@@ -128,8 +128,8 @@ const isSameCustomer = (
 const isSameStart = (left: Date, right: Date) =>
   new Date(left).getTime() === new Date(right).getTime();
 
-// Insert, then drop this row if an earlier active booking already overlaps it.
-// A second request for the same customer and start time gets the first row back.
+// Insert, then drop the row if an earlier active booking overlaps it.
+// Same customer + start time returns the first row.
 const claimBookingSlot = async (doc: Record<string, unknown>, customerId: string) => {
   let createdBooking;
   try {
@@ -223,7 +223,6 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
       const service = await Service.findById(serviceId).select('price');
       if (!service) throw new Error(`Service with ID ${serviceId} not found`);
 
-      // Check if discount applies to this service
       let isServiceDiscounted = false;
       if (discount) {
         if (discount.services === 'all-services') {
@@ -235,7 +234,6 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
         }
       }
 
-      // Calculate discount price if discount applies
       const price = isServiceDiscounted
         ? service.price - (service.price * discount!.discountPercentage) / 100
         : service.price;
@@ -251,12 +249,10 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
 
   const totalDuration = await calculateTotalServiceTime(serviceIds);
 
-  // Create the start date as the correct UTC instant for this local (salon
-  // timezone) date + time, so it matches the slots shown to the customer.
+  // local salon date + time -> correct UTC instant
   const startDate = toSalonDateTime(date, startTime);
   assertNewBookingStart(startDate, false);
 
-  // Create the end date based on total duration
   const endDate = new Date(startDate);
   endDate.setMinutes(startDate.getMinutes() + totalDuration);
 
@@ -269,7 +265,6 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
     endDate,
   });
 
-  // Check for conflicting bookings
   const existingBookings = await findSlotConflicts({
     staffId: payload.staffId,
     startDate,
@@ -290,7 +285,6 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
     throw slotTakenError();
   }
 
-  // Fetch blocked hours for the staff and shop
   const blockHours = await BlockHour.find({
     entityId: payload.staffId,
     entityType: 'Staff',
@@ -303,17 +297,16 @@ const createPayOnShopBooking = async (customerId: string, payload: any) => {
     day: getSalonWeekday(date),
   });
 
-  // Check if the selected time is within a blocked hour
   const isBlocked = blockHours.some(
     (bh) =>
-      // the whole appointment must stay clear of the block (same rule as the slot list)
+      // the whole appointment must stay clear of the block
       startDate < toSalonDateTime(date, bh.endTime) &&
       endDate > toSalonDateTime(date, bh.startTime),
   );
 
   const isBusinessBlocked = businessBlockHour.some(
     (bh) =>
-      // the whole appointment must stay clear of the block (same rule as the slot list)
+      // the whole appointment must stay clear of the block
       startDate < toSalonDateTime(date, bh.endTime) &&
       endDate > toSalonDateTime(date, bh.startTime),
   );
@@ -370,9 +363,7 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     throw new AppError(httpStatus.FORBIDDEN, readiness.message);
   }
 
-  // Destination charge (money held on the salon's account, 48h refund
-  // window) needs the account on manual payouts; otherwise fall back to the
-  // legacy separate charge + transfer so a booking is never blocked.
+  // destination charge needs manual payouts; else legacy flow so booking is never blocked
   const useDestinationCharge =
     shop.stripeManualPayouts ||
     (await ensureManualPayoutSchedule(String(shop._id), shop.stripAccountId));
@@ -388,13 +379,11 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
 
   console.log('Active discount:', discount);
 
-  // Fetch services with their applicable prices-----------------------
   const servicesWithPrices = await Promise.all(
     serviceIds.map(async (serviceId: string) => {
       const service = await Service.findById(serviceId).select('price');
       if (!service) throw new Error(`Service with ID ${serviceId} not found`);
 
-      // Check if discount applies to this service
       let isServiceDiscounted = false;
       if (discount) {
         if (discount.services === 'all-services') {
@@ -421,11 +410,9 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
 
   const totalDuration = await calculateTotalServiceTime(serviceIds);
 
-  // Create the start date as the correct UTC instant for this local (salon
-  // timezone) date + time, so it matches the slots shown to the customer.
+  // local salon date + time -> correct UTC instant
   const startDate = toSalonDateTime(date, startTime);
 
-  // Create the end date based on total duration
   const endDate = new Date(startDate);
   endDate.setMinutes(startDate.getMinutes() + totalDuration);
 
@@ -438,7 +425,6 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     endDate,
   });
   console.log('start', startDate, 'end', endDate);
-  // Check for conflicting bookings----------------
   const existingBookings = await findSlotConflicts({
     staffId: payload.staffId,
     startDate,
@@ -448,7 +434,6 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     throw slotTakenError();
   }
 
-  // Fetch blocked hours for the staff and shop
   const blockHours = await BlockHour.find({
     entityId: payload.staffId,
     entityType: 'Staff',
@@ -461,17 +446,16 @@ const createOnlineBooking = async (customerId: string, payload: any) => {
     day: getSalonWeekday(date),
   });
 
-  // Check if the selected time is within a blocked hour
   const isBlocked = blockHours.some(
     (bh) =>
-      // the whole appointment must stay clear of the block (same rule as the slot list)
+      // the whole appointment must stay clear of the block
       startDate < toSalonDateTime(date, bh.endTime) &&
       endDate > toSalonDateTime(date, bh.startTime),
   );
 
   const isBusinessBlocked = businessBlockHour.some(
     (bh) =>
-      // the whole appointment must stay clear of the block (same rule as the slot list)
+      // the whole appointment must stay clear of the block
       startDate < toSalonDateTime(date, bh.endTime) &&
       endDate > toSalonDateTime(date, bh.startTime),
   );
@@ -618,8 +602,7 @@ const optionalText = (value: unknown, maxLength: number) => {
   return trimmed || undefined;
 };
 
-// Customer bookings record terms acceptance; shop (self) bookings may carry
-// walk-in customer details. Client-sent values for the other side are dropped.
+// Records terms acceptance / walk-in details; client-sent values for the other side are dropped.
 const prepareBookingPayload = async (
   customerId: string | undefined,
   raw: any,
@@ -631,7 +614,7 @@ const prepareBookingPayload = async (
     termsAccepted,
     ...payload
   } = raw ?? {};
-  // only the server sets the acceptance record; withdrawal flags are gone (L-04)
+  // only the server sets the acceptance record
   for (const key of ['termsAcceptedAt', 'termsVersion', 'withdrawalWaiver', 'withdrawalWaiverAt']) {
     delete payload[key];
   }
@@ -654,8 +637,7 @@ const prepareBookingPayload = async (
     };
   }
 
-  // L-03 (§ 305 Abs. 2 BGB): customers must tick the T&C box; the server
-  // records which version was accepted and when.
+  // L-03 (§ 305 Abs. 2 BGB): T&C must be accepted; version and time are recorded
   if (termsAccepted !== true) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
@@ -693,9 +675,7 @@ const getCustomerBookings = async (
   customerId: string,
   query: Record<string, unknown>,
 ) => {
-  // Q7a: cancelled bookings are only returned when asked for explicitly,
-  // and only for 12 months after the appointment date; the default list
-  // (no status filter) keeps hiding them.
+  // Q7a: cancelled bookings only on explicit request, limited to the last 12 months
   const wantsCanceled = query.status === ENUM_BOOKING_STATUS.CANCELED;
   const baseFilter: Record<string, unknown> = { customerId };
   if (wantsCanceled) {
@@ -742,10 +722,7 @@ const withCustomerPhone = (booking: any) => {
   return plain;
 };
 
-/**
- * B-20: per customer, how often they did not show up or cancelled a
- * pay-at-salon booking at short notice at this salon.
- */
+/** B-20: per customer, no-shows and short-notice pay-at-salon cancellations at this salon. */
 const customerStatsFor = async (shopId: string, customerIds: unknown[]) => {
   const ids = [...new Set(customerIds.filter(Boolean).map(String))]
     .filter((id) => mongoose.Types.ObjectId.isValid(id))
@@ -794,7 +771,6 @@ const withCustomerStats = (
   };
 };
 
-// get single booking
 const getSingleBooking = async (id: string, userData: JwtPayload) => {
   const partyFilter =
     userData?.role === USER_ROLE.client
@@ -828,7 +804,6 @@ const getSingleBooking = async (id: string, userData: JwtPayload) => {
   return { ...withCustomerStats(withCustomerPhone(result), stats), payment };
 };
 
-// cancel reschedule request
 const createCancelBookingRequest = async (
   userData: JwtPayload,
   bookingId: string,
@@ -931,9 +906,7 @@ const acceptCancelBookingRequest = async (
   });
 };
 
-// Cancels the booking (refund / salon transfer as before), clears the request
-// and tells the requester. Shared by the notification based accept and
-// PATCH /booking/:id/pending-request/respond.
+// Cancels (refund / transfer), clears the request and notifies the requester.
 const acceptCancelCore = async (params: {
   userData: JwtPayload;
   booking: any;
@@ -964,9 +937,7 @@ const acceptCancelCore = async (params: {
       refundAmountInCents = chargedCents;
       refundReason = BOOKING_REFUND_REASON.SALON_CANCELLATION;
     } else if (userData.role === USER_ROLE.client) {
-      // customer cancellation, judged by when it was requested:
-      // >= 24h before start -> full refund; later -> 50/50, the salon keeps
-      // its half without platform fee (cancelled bookings carry none)
+      // >= 24h before start (at request time): full refund; later 50/50, salon share fee-free
       const startTime = new Date(booking.startTime);
       const timeDifferenceInMs = startTime.getTime() - requestCreatedAt.getTime();
       if (timeDifferenceInMs >= BOOKING_MODIFY_CUTOFF_MS) {
@@ -987,8 +958,7 @@ const acceptCancelCore = async (params: {
     booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE &&
     booking.stripeChargeModel === 'destination'
   ) {
-    // the money is on the salon account: refund against the charge, the
-    // salon keeps the rest (fee waived); nothing has to be transferred
+    // refund against the charge; the salon keeps the rest, fee waived
     await cancelDestinationBooking({
       bookingId: booking._id,
       refundCents: refundAmountInCents,
@@ -1027,10 +997,7 @@ const acceptCancelCore = async (params: {
   return finishCancellation({ ...params, request, canceledBy });
 };
 
-/**
- * Cancels a destination-charge booking: refund queued first (so it can never
- * be lost), then the atomic status change, then the refund is executed.
- */
+/** Refund is queued before the status change so it can never be lost. */
 const cancelDestinationBooking = async (opts: {
   bookingId: mongoose.Types.ObjectId;
   refundCents: number;
@@ -1095,8 +1062,7 @@ const finishCancellation = async (params: {
       'Booking status changed while accepting the cancellation request.',
     );
   }
-  // B-20: a customer cancelling inside the 24 hour window is allowed but
-  // recorded, like no-shows, for the salon to see.
+  // B-20: late customer cancellations are allowed but recorded for the salon
   const requestedAt = new Date(request?.createdAt || requestCreatedAt).getTime();
   if (
     params.canceledBy === 'customer' &&
@@ -1205,9 +1171,7 @@ const getShopBookings = async (
   query: Record<string, unknown>,
 ) => {
   if (query.startTime) {
-    // Match the whole salon-local (Germany) calendar day of the given value.
-    // "YYYY-MM-DD" is read as a salon date; a full ISO instant is mapped to
-    // the salon day it falls on.
+    // match the whole salon-local day (date-only or ISO instant)
     const rawStart = String(query.startTime);
     const dayAnchor = DATE_ONLY_REGEX.test(rawStart)
       ? toSalonDateTime(rawStart, '12:00')
@@ -1221,14 +1185,6 @@ const getShopBookings = async (
     query.sort = 'startTime';
   }
 
-  // Check for service filter in query
-  // if (query.serviceId) {
-  //   query['services.serviceId'] = query.serviceId;
-  //   delete query.serviceId;
-  // }
-  // if (query.staffId) {
-  //   query['staffId'] = query.staffId;
-  // }
   const bookingQuery = new QueryBuilder(
     Booking.find({
       shopId,
@@ -1249,7 +1205,6 @@ const getShopBookings = async (
     .paginate()
     .fields();
 
-  // Populate `services.serviceId` with the full service details
   bookingQuery.modelQuery = bookingQuery.modelQuery.populate({
     path: 'services.serviceId',
     model: 'Service',
@@ -1269,7 +1224,6 @@ const getShopBookings = async (
   };
 };
 
-// get pay on shop booking history
 const getPayOnShopBookingHistory = async (
   shopId: string,
   query: Record<string, unknown>,
@@ -1363,11 +1317,7 @@ const summarizeBookings = async (match: Record<string, unknown>) => {
   };
 };
 
-/**
- * Salon refunds issued in the period (Q5: subtracted in the period the refund
- * was issued) and the platform fee they returned, in cents. Refunds from
- * cancellations / no-shows are left out: those bookings never count.
- */
+/** Q5: salon refunds issued in the period and the fee returned (cents); cancel/no-show refunds excluded. */
 const salonRefundsIn = async (
   base: { shopId: mongoose.Types.ObjectId; staffId?: mongoose.Types.ObjectId },
   range: { start: Date; end: Date } | null,
@@ -1436,10 +1386,8 @@ const platformFeeCentsOf = async (match: Record<string, unknown>) => {
 };
 
 /**
- * Q5 "Anerkannter Umsatz" (period by appointment date) = price of completed
- * bookings − salon refunds issued in the period, gross for both payment
- * methods, no VAT. Platform fee as a separate line (online bookings only;
- * pay at salon is fee-free). Scheduled = booked appointments still ahead.
+ * Q5 "Anerkannter Umsatz": completed bookings minus salon refunds of the period, gross, no VAT.
+ * Platform fee is a separate line (online only).
  */
 const getSalesAndServiceData = async (
   shopId: string,
@@ -1485,7 +1433,7 @@ const getSalesAndServiceData = async (
   return {
     totalSales: recognised.total,
     serviceDetails: completed.serviceDetails,
-    // `realised` kept for older app builds: same figure as `recognised.total`
+    // `realised` kept for older app builds
     realised: { total: recognised.total, bookingCount: recognised.bookingCount },
     recognised,
     scheduled: {
@@ -1509,16 +1457,9 @@ const markNoShow = async (shopId: string, id: string) => {
   if (!booking) {
     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
   }
-  // const result = await Booking.findByIdAndUpdate(
-  //   id,
-  //   { status: 'completed' },
-  //   { new: true, runValidators: true },
-  // );
 
-  // return result;
   if (booking.paymentType === ENUM_PAYMENT_TYPE.ONLINE) {
-    // online no-show: 50/50 like a late cancellation (customer gets half
-    // back, the salon keeps half without platform fee)
+    // online no-show: 50/50 like a late cancellation, salon share fee-free
     result =
       booking.stripeChargeModel === 'destination'
         ? await completeDestinationBooking(id, { noShow: true })
@@ -1533,14 +1474,6 @@ const markNoShow = async (shopId: string, id: string) => {
   }
   return result;
 };
-
-// const getSingleBooking = async (id: string) => {
-//   const booking = await Booking.findById(id).populate('services.serviceId');
-//   if (!booking) {
-//     throw new AppError(httpStatus.NOT_FOUND, 'Booking not found', 'BOOKING_NOT_FOUND');
-//   }
-//   return booking;
-// };
 
 const markAsComplete = async (userData: JwtPayload, bookingId: string) => {
   let result;
@@ -1602,10 +1535,7 @@ const completePayOnShopBooking = async (
     );
   }
 
-  // Pay-on-shop money only actually changes hands when the appointment is
-  // completed, so the transaction log entry is created here rather than at
-  // booking creation time. No-show bookings never collect payment, so they
-  // skip this (isNoShow = true).
+  // pay-on-shop money changes hands only at completion; no-shows never pay
   if (!isNoShow) {
     await Transaction.findOneAndUpdate(
       { transactionId: `${PAY_ON_SHOP_TXN_PREFIX}${bookingId}` },
@@ -1627,11 +1557,7 @@ const completePayOnShopBooking = async (
   return result;
 };
 
-/**
- * Destination charge: completing only changes the status and opens the 48h
- * refund window (end of appointment + 48h); the payout follows automatically
- * after it. A no-show refunds half right away, fee-free for the salon.
- */
+/** Destination charge: completion opens the 48h refund window; a no-show refunds half at once. */
 const completeDestinationBooking = async (
   bookingId: string,
   opts: { noShow: boolean },
@@ -1724,7 +1650,6 @@ const completeStripeBooking = async (bookingId: string) => {
   if (booking.stripeChargeModel === 'destination') {
     return completeDestinationBooking(bookingId, { noShow: false });
   }
-  // Compare current datetime with startTime
   const currentDateTime = new Date();
   if (currentDateTime < booking.startTime) {
     throw new AppError(
@@ -1811,8 +1736,7 @@ const releaseUnpaidPendingBooking = async (booking: {
   });
 };
 
-// Unpaid online holds block the staff slot for 5 minutes. Close Checkout
-// before deleting the booking so a later payment cannot capture money.
+// Unpaid online holds last 5 min. Close Checkout before deleting so no late payment is captured.
 let isReleasingUnpaidBookings = false;
 cron.schedule('* * * * *', async () => {
   if (isReleasingUnpaidBookings) {
@@ -1845,10 +1769,7 @@ cron.schedule('* * * * *', async () => {
   }
 });
 
-// Auto-complete bookings whose appointment time has passed -----------------
-// Gives staff a 3 hour grace window to mark a no-show before a booking is
-// assumed completed, so past appointments move out of "Upcoming" and the
-// customer can leave a review.
+// Auto-complete past bookings after a 3h grace window for marking no-shows
 const AUTO_COMPLETE_GRACE_PERIOD_MS = 3 * 60 * 60 * 1000;
 let isAutoCompletingBookings = false;
 
@@ -1889,11 +1810,7 @@ cron.schedule('*/15 * * * *', async () => {
   }
 });
 
-/**
- * N-02: the salon marks a pay-at-salon booking as cancelled (no money passed
- * through the platform, so nothing is refunded). Allowed until the booking is
- * completed; the customer is informed.
- */
+/** N-02: salon marks a pay-at-salon booking as cancelled (no money to refund). */
 const markPayOnShopBookingCanceled = async (
   userData: JwtPayload,
   bookingId: string,
@@ -1949,9 +1866,7 @@ const markPayOnShopBookingCanceled = async (
       (error) => console.error('Failed to settle request notification:', error),
     );
   }
-  // Q7b: account customers get push + e-mail; walk-ins get the notice on
-  // their e-mail if one was captured (no SMS). The app tells the salon when
-  // the customer could not be informed.
+  // Q7b: walk-ins are informed by e-mail only, if captured (no SMS)
   let walkInNotified = { email: false };
   if (canceled.customerId) {
     await notifyBookingMarkedCanceled({

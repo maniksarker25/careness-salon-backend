@@ -27,11 +27,7 @@ const REQUEST_NOTIFICATION_TYPES = new Set([
   'reschedule-booking',
 ]);
 
-/**
- * Adds `actionable` to every notification of the page: true only for
- * reschedule/cancel request notifications whose booking is still `booked`,
- * starts in the future and whose request is still open. One Booking query.
- */
+/** Adds `actionable`: true only for a still-open request on a future `booked` booking. */
 const withActionable = async (notifications: any[]) => {
   const items = notifications.map((n) => (n?.toObject ? n.toObject() : n));
   const isRequest = (n: any) =>
@@ -68,8 +64,7 @@ const withActionable = async (notifications: any[]) => {
           (!req.notificationId ||
             !n._id ||
             req.notificationId.toString() === n._id.toString());
-        // new-style requests must still be open on the booking; legacy ones
-        // (no eventType, created before pendingRequest) are answered by deletion
+        // legacy requests (no eventType) are answered by deletion
         actionable = n.data?.meta?.eventType ? Boolean(linked) : !open || Boolean(linked);
       }
     }
@@ -115,16 +110,13 @@ const getAllNotificationFromDB = async (
 const seeNotification = async (user: JwtPayload) => {
   let result;
 
-  console.log('User Info:', user); // Debug log
+  console.log('User Info:', user);
   if (user?.role === USER_ROLE.superAdmin || user?.role === USER_ROLE.admin) {
     result = await Notification.updateMany(
       { receiver: USER_ROLE.admin },
       { isRead: true },
       { runValidators: true },
     );
-    // const adminUnseenNotificationCount = await getAdminNotificationCount();
-    //@ts-ignore
-    // global.io.emit('admin-notifications', adminUnseenNotificationCount);
   }
   if (user?.role !== USER_ROLE.superAdmin && user?.role !== USER_ROLE.admin) {
     result = await Notification.updateMany(
@@ -133,11 +125,6 @@ const seeNotification = async (user: JwtPayload) => {
       { runValidators: true },
     );
   }
-  //   const updatedNotificationCount = await getUnseenNotificationCount(
-  //     user?.userId,
-  //   );
-  //@ts-ignore
-  //   global.io.to(user?.userId).emit('notifications', updatedNotificationCount);
   return result;
 };
 const seeSingleNotification = async (
@@ -209,26 +196,9 @@ const sendNotification = async ({
 
   const userId = receiver.toString();
 
-  // const io = getIO();
-  // const online = isUserOnline(userId);
-
-  // 1. REALTIME (socket)
-  // if (online) {
-  //   console.log(`User ${userId} is online. Sending real-time notification.`);
-  //   io.to(userId).emit('notification', notification);
-  //   io.to(userId).emit('notifications', {
-  //     unseenCount: await Notification.countDocuments({
-  //       receiver: userId,
-  //       isSeen: false,
-  //     }),
-  //     latestNotification: notification,
-  //   });
-  //   return notification;
-  // }
-
   console.log(`User ${userId} is offline. Sending push notification.`);
 
-  // 2. OFFLINE PUSH (NEW SYSTEM)
+  // offline push
   const devices = await Device.find({
     userId: receiver,
     isActive: true,
