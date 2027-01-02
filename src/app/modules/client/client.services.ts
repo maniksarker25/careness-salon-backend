@@ -268,8 +268,8 @@ const getNearbyShopWithTime = async (
 
   pipeline.push({ $match: matchStage });
 
-  // Paging only for small page sizes: old app builds send take=1200000 for "all"
-  const pageSize = Number(query.limit ?? query.take);
+  // Paging only with the new `limit` param; old app builds send `take` and must keep getting all shops
+  const pageSize = Number(query.limit);
   const paginate =
     Number.isFinite(pageSize) && pageSize > 0 && pageSize <= MAX_SHOP_PAGE_SIZE;
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
